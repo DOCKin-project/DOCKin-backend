@@ -304,6 +304,8 @@ AI 경로는 본문의 `traceId`가 우선한다 — `chat_history.trace_id`와 
 | [`docs/SERVICE-SCALE-ASSUMPTIONS.md`](docs/SERVICE-SCALE-ASSUMPTIONS.md) | 규모 가정과 **실측값**. 가정이 틀렸을 때 그 기록도 남긴다 |
 | [`docs/WORK-BACKLOG.md`](docs/WORK-BACKLOG.md) | 발견된 결함과 우선순위 |
 | [`docs/PROJECT-SCOPE.md`](docs/PROJECT-SCOPE.md) | 범위와 경계 |
+| [`docs/BOOK-APPLICATION-POINTS.md`](docs/BOOK-APPLICATION-POINTS.md) | 책 목차를 코드에 대조해 찾은 적용 지점과 이슈 |
+| [`docs/RAG-IMPROVEMENT-PLAN.md`](docs/RAG-IMPROVEMENT-PLAN.md) | RAG 고도화 — 이미 잰 것과 남은 것, 순서 |
 
 ### 측정이 가설을 뒤집은 기록
 
