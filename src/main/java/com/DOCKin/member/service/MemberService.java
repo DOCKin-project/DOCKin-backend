@@ -91,8 +91,12 @@ public class MemberService{
      * 서명은 유효한데 저장된 것과 다르면, 이미 회전돼 버린 옛 토큰이다. 정상 클라이언트는 옛 것을
      * 다시 낼 일이 없으므로 누군가 복사해 둔 것이다. 그 사용자의 리프레시 토큰을 지워 양쪽 다
      * 다시 로그인하게 한다 — 도둑과 주인 중 누가 진짜인지 서버는 모르고, 둘 다 끊는 것이 안전하다.
+     *
+     * <p><b>거부하면서도 커밋해야 한다(#228).</b> {@code BusinessException}은 런타임 예외라 기본 설정이면
+     * 방금 지운 행이 되살아난다. 그래서 {@code noRollbackFor}를 둔다. 이 메서드에서 쓰기 뒤에 던지는 곳은
+     * 재사용 감지 하나뿐이다 — 쓰기를 더하면 이 설정부터 다시 봐야 한다.
      */
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public LoginResponseDto refresh(String refreshToken) {
         if (!jwtUtil.isValidToken(refreshToken)) {
             throw new BusinessException(ErrorCode.INVALID_TOKEN);
