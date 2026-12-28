@@ -52,10 +52,10 @@
 | # | 항목 | 상태 | 지금 | 해야 할 것 |
 |---|---|---|---|---|
 | R1 | CI | ✅ | 빌드+테스트, Testcontainers, 빨간불 → 이슈 자동 생성(P2-16-1) | 유지 |
-| R2 | CD | ✅ 2026-11-26 코드 / 운영 미검증 | `cd.yml`: CI 통과한 main 커밋 → 이미지 `:<커밋 해시>` 푸시 → 호스트에서 앱만 교체(`OPERATIONS-DEPLOY.md`). 호스트에서 실제로 돈 적은 아직 없다 | 첫 배포 전 호스트 점검(그 문서 2절), `EC2_HOST_KEY` 시크릿 |
+| R2 | CD | ✅ 2026-11-26 코드 / 운영 미검증 | `Jenkinsfile`(2026-12-29에 GitHub Actions에서 이전): 검사를 통과한 main 커밋 → 이미지 `:<커밋 해시>` 푸시 → 호스트에서 앱만 교체(`OPERATIONS-DEPLOY.md`). 호스트에서 실제로 돈 적은 아직 없다 | 첫 배포 전 호스트 점검(그 문서 2절), `EC2_HOST_KEY` 시크릿 |
 | R3 | 환경 분리 | ✅ 2026-11-26 | `prod` 프로파일: Swagger 404, CORS 기본값 없음, 챗봇 스텁 off. `ProdProfileGuard`가 prod+seed를 기동 거부. `ProdProfileTest`가 prod로 실제 기동 | staging은 서버가 생기면 |
 | R4 | 시크릿 | △ 2026-11-26 | 호스트 `.env`에만 있고 CD는 보내지 않는다. 바꾸는 절차는 `OPERATIONS-DEPLOY.md` 3절 | SSM Parameter Store/Secrets Manager |
-| R5 | 롤백 | ✅ 2026-11-26 | `deploy.sh --rollback` 또는 CD 수동 실행에 태그. 헬스 실패 시 자동으로 직전 태그. 마이그레이션은 전진 수정 — Flyway `*:future`를 복구해 옛 이미지가 새 스키마 위에서 뜬다 | 실제 호스트에서 롤백 한 번 |
+| R5 | 롤백 | ✅ 2026-11-26 | `deploy.sh --rollback` 또는 Jenkins의 `DEPLOY_TAG`. 헬스 실패 시 자동으로 직전 태그. 마이그레이션은 전진 수정 — Flyway `*:future`를 복구해 옛 이미지가 새 스키마 위에서 뜬다 | 실제 호스트에서 롤백 한 번 |
 | R6 | 헬스 기반 교체 | △ | 새 컨테이너가 healthy가 될 때까지 기다리고 아니면 되돌린다. **무중단은 아니다**(고정 container_name, 기동 동안 502) | 파일럿에서 문제가 되면 블루-그린 |
 | R7 | graceful shutdown | ✅ 2026-11-26 | `server.shutdown=graceful` 20초 + compose `stop_grace_period: 30s` | 유지 |
 

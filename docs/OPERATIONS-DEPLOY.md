@@ -2,35 +2,36 @@
 
 - 작성: 2026-11-26
 - 닫는 항목: `PRODUCTION-READINESS.md` R2(CD)·R3(환경 분리)·R5(롤백)·R7(graceful shutdown), R4(시크릿)는 절반
-- 파일: `.github/workflows/cd.yml`, `scripts/deploy/deploy.sh`, `src/main/resources/application-prod.properties`, `ProdProfileGuard`
+- 파일: `Jenkinsfile`, `jenkins/`, `scripts/ci/`, `scripts/deploy/deploy.sh`, `src/main/resources/application-prod.properties`, `ProdProfileGuard`
 
 ---
 
 ## 1. 흐름
 
 ```
-PR 머지 → main push → CI(ci.yml) 통과
-        → CD(cd.yml) image 잡: bootJar → docker build → <DOCKER_USERNAME>/dockin-app:<커밋 해시> 푸시
-        → CD deploy 잡: compose.yaml·nginx·deploy.sh를 호스트로 복사 → deploy.sh <커밋 해시>
-        → 호스트: 앱 컨테이너만 교체 → 헬스 대기 → healthy면 .env의 IMAGE_TAG 갱신 / 아니면 직전 태그로 되돌림
+PR          → 빠른 검사 → 테스트 → 빌드 → 스모크 테스트
+main 머지   → 위 단계 → <DOCKER_USERNAME>/dockin-app:<커밋 해시> 푸시 → 사람 승인
+            → compose.yaml·nginx·deploy.sh를 호스트로 복사 → deploy.sh <커밋 해시>
+            → 호스트: 앱 컨테이너만 교체 → 헬스 대기 → healthy면 .env의 IMAGE_TAG 갱신 / 아니면 직전 태그로 되돌림
 ```
 
+- 2026-12-29에 GitHub Actions(`ci.yml`·`cd.yml`)에서 Jenkins로 옮겼다. 정의는 저장소 루트의 `Jenkinsfile`.
 - 태그는 `git rev-parse --short HEAD`다. `build.gradle`의 buildInfo가 같은 명령을 쓰므로 `/actuator/info`의 `build.commit`과 이미지 태그가 같은 글자다.
-- 테스트는 CD에서 다시 돌리지 않는다. CI가 성공한 커밋(`workflow_run.head_sha`)만 빌드한다.
-- PR에서 돈 CI는 배포하지 않는다.
+- 빠른 검사: Flyway 버전 중복, 셸 문법, compose·nginx 설정. 스모크: 빌드한 이미지를 빈 DB·Redis 옆에 prod 프로파일로 띄워 health 확인.
+- main 빌드가 실패하면 이슈가 열리고 다시 통과하면 닫힌다.
 
-## 2. 처음 한 번 — 저장소와 호스트 준비
+## 2. 처음 한 번 — Jenkins와 호스트 준비
 
-**GitHub (Settings → Secrets and variables → Actions)**
+```bash
+cp jenkins/.env.example jenkins/.env   # 값을 채운다
+docker compose -f jenkins/compose.yaml up -d --build
+# http://127.0.0.1:8090  (admin / JENKINS_ADMIN_PASSWORD)
+```
 
-| 이름 | 종류 | 상태 (2026-11-26) | 용도 |
-|---|---|---|---|
-| `DOCKER_USERNAME` / `DOCKER_PASSWORD` | secret | 있음(2026-02-07) | 이미지 푸시. 값이 지금도 유효한지는 미확인 |
-| `EC2_HOST` / `EC2_USERNAME` / `EC2_SSH_KEY` | secret | 있음(2026-02-07) | 배포 대상. **없으면 deploy 잡은 실패가 아니라 경고 후 건너뛴다** |
-| `EC2_HOST_KEY` | secret | 없음 | `ssh-keyscan <호스트>` 한 줄. 없으면 처음 본 키를 믿는다(중간자 공격에 열림) — 넣는 것을 권한다 |
-| `DEPLOY_DIR` | variable | 없음 | 기본 `/home/ubuntu/DOCKin-spring`(이전 워크플로의 경로) |
-
-`environment: production`을 쓰므로 Settings → Environments → production에서 **승인자(required reviewers)** 를 걸면 배포 직전에 사람 확인을 받는다. 첫 실행 때 이 환경이 자동으로 생기고, 그때는 보호 규칙이 없다.
+- `GITHUB_TOKEN`이 있어야 PR을 찾고 커밋 상태를 표시한다. 5분마다 훑는다(로컬이라 웹훅을 못 받는다).
+- **이 머신이 꺼져 있으면 CI도 CD도 돌지 않고, PR에 검사 표시가 안 붙는다.** GitHub Actions 때와 가장 다른 점이다.
+- 도커 소켓을 마운트하므로 Jenkins 관리자 = 호스트 관리자다. 127.0.0.1에만 열고, fork PR은 빌드하지 않는다. 외부에 노출하지 않는다.
+- GitHub Secrets에 있던 값은 다시 읽을 수 없다. `jenkins/.env`에 새로 적는다. `EC2_HOST`가 비면 배포 단계만 건너뛴다. `EC2_HOST_KEY`는 이제 필수다.
 
 **호스트의 `.env`** — `.env.example`의 값 전부에 더해:
 
@@ -61,8 +62,8 @@ CORS_ALLOWED_ORIGINS=https://실제-도메인
 ## 4. 하지 않는 것
 
 - **무중단이 아니다.** `container_name`이 고정이라 옛 컨테이너를 내려야 새 것이 뜬다. 기동 동안(수십 초) 502. 배포는 사용이 적은 시간에. 블루-그린은 nginx upstream 둘 + 이름 없는 컨테이너가 필요하다 — 파일럿에서 배포 중 502가 실제로 문제가 되면 한다.
-- **인프라 컨테이너를 바꾸지 않는다.** `--no-deps`로 앱만 바꾼다. compose.yaml에서 DB·Redis·임베딩 설정을 바꿨으면, 복사는 CD가 하지만 적용은 사람이 `docker compose -f compose.yaml up -d <서비스>`로 한다(DB 재시작을 자동으로 하지 않기 위해).
-- **마이그레이션을 따로 돌리지 않는다**(PRODUCTION-READINESS D4). 인스턴스가 하나라 기동 시 Flyway가 한 번만 돈다. 둘이 되면 deploy 잡에 `flyway migrate`를 먼저 넣는다.
+- **인프라 컨테이너를 바꾸지 않는다.** `--no-deps`로 앱만 바꾼다. compose.yaml에서 DB·Redis·임베딩 설정을 바꿨으면, 복사는 Jenkins가 하지만 적용은 사람이 `docker compose -f compose.yaml up -d <서비스>`로 한다(DB 재시작을 자동으로 하지 않기 위해).
+- **마이그레이션을 따로 돌리지 않는다**(PRODUCTION-READINESS D4). 인스턴스가 하나라 기동 시 Flyway가 한 번만 돈다. 둘이 되면 배포 단계에 `flyway migrate`를 먼저 넣는다.
 
 ## 5. 롤백
 
@@ -73,7 +74,7 @@ bash scripts/deploy/deploy.sh --rollback    # 직전 태그로
 bash scripts/deploy/deploy.sh 1a2b3c4       # 특정 태그로
 ```
 
-또는 Actions → CD → Run workflow에 tag를 넣는다(빌드 없이 그 이미지로 배포).
+또는 Jenkins → dockin → main → Build with Parameters의 `DEPLOY_TAG`에 태그를 넣는다(빌드 없이 그 이미지로 배포).
 
 **마이그레이션이 이미 돌았으면** — 되돌리지 않는다(전진 수정). 옛 이미지가 새 스키마 위에서 뜨려면 두 가지가 필요하다.
 1. Flyway가 "DB에만 있는 더 높은 버전"을 허용해야 한다 → `spring.flyway.ignore-migration-patterns`에 `*:future`(Flyway 기본값인데 `repeatable:missing`을 적으면서 사라져 있었다. 2026-11-26 복구)
@@ -83,9 +84,9 @@ bash scripts/deploy/deploy.sh 1a2b3c4       # 특정 태그로
 
 | 증상 | 의미 | 할 일 |
 |---|---|---|
-| deploy 잡 "배포를 건너뛴다" 경고 | `EC2_HOST` 시크릿 없음 | 의도한 것이면 그대로. 이미지는 푸시됐다 |
+| 배포 단계 "건너뛴다" | `jenkins/.env`의 `EC2_HOST`가 비었음 | 의도한 것이면 그대로. 이미지는 푸시됐다 |
 | "SPRING_PROFILES_ACTIVE가 prod가 아니다" | 호스트 `.env` 미비 | 2절 |
-| "…로 복구됨" | 새 이미지가 healthy가 안 됐고 직전 것으로 돌아갔다 | 잡 로그에 컨테이너 마지막 80줄이 있다. 서비스는 옛 버전으로 돈다 |
+| "…로 복구됨" | 새 이미지가 healthy가 안 됐고 직전 것으로 돌아갔다 | 빌드 로그에 컨테이너 마지막 80줄이 있다. 서비스는 옛 버전으로 돈다 |
 | "복구도 실패" | 직전 이미지도 안 뜬다 — 대개 DB·Redis 쪽 | `docs/db/incident-response.md`. `docker compose -f compose.yaml ps`부터 |
 
 이력은 호스트의 `deploy-history.log`에 한 줄씩 남는다.

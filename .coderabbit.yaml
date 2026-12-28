@@ -1,6 +1,6 @@
 # CodeRabbit 리뷰 설정.
 #
-# CI(.github/workflows/ci.yml)와 역할이 겹치지 않는다.
+# CI(Jenkinsfile)와 역할이 겹치지 않는다.
 #   CI          -- 컴파일과 단위 테스트. "도는가"를 본다.
 #   CodeRabbit  -- 변경의 의도와 근거. "맞는가"를 본다.
 #
