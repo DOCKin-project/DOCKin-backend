@@ -1,0 +1,35 @@
+# 운영 compose.yaml과 따로다: docker compose -f jenkins/compose.yaml up -d --build
+# 비밀값은 jenkins/.env (jenkins/.env.example 참고).
+name: dockin-jenkins
+
+services:
+  jenkins:
+    build: .
+    restart: unless-stopped
+    # 도커 소켓을 쓸 수 있는 Jenkins는 호스트 관리자 권한과 같다. 그래서 이 머신에서만 연다.
+    ports:
+      - "127.0.0.1:8090:8080"
+    group_add:
+      - "0"
+    environment:
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Djenkins.install.runSetupWizard=false ${JENKINS_EXTRA_JAVA_OPTS:-}
+      - CASC_JENKINS_CONFIG=/var/jenkins_casc/casc.yaml
+      - TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal
+      - JENKINS_ADMIN_PASSWORD=${JENKINS_ADMIN_PASSWORD:?jenkins/.env에 JENKINS_ADMIN_PASSWORD를 적는다}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - DOCKER_USERNAME=${DOCKER_USERNAME:-}
+      - DOCKER_PASSWORD=${DOCKER_PASSWORD:-}
+      - EC2_HOST=${EC2_HOST:-}
+      - EC2_USERNAME=${EC2_USERNAME:-}
+      - EC2_HOST_KEY=${EC2_HOST_KEY:-}
+      - EC2_SSH_KEY_B64=${EC2_SSH_KEY_B64:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./casc.yaml:/var/jenkins_casc/casc.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  jenkins_home:
