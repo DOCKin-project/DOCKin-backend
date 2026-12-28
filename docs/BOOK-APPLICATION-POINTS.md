@@ -1,10 +1,10 @@
 # 책 목차로 찾은 적용 지점
 
 - 작성: 2026-12-29. 기준 코드: main `c147289`
-- 범위: ① 디비안의 PostgreSQL 책 세 권 ② 백엔드 도서 목록(네트워크·OS·자료구조·RDB·방법론·Java·JPA·Spring)
+- 범위: ① 디비안의 PostgreSQL 책 세 권 ② 백엔드 도서 목록(네트워크·OS·자료구조·RDB·방법론·Java·JPA·Spring) ③ Manning의 in Action 시리즈 여섯 권
 - 짝: [`PG-BOOK-EXPERIMENTS.md`](PG-BOOK-EXPERIMENTS.md)(엑셈 책 기준 실험 카드), [`DB-IMPROVEMENT-PLAN.md`](DB-IMPROVEMENT-PLAN.md)(DB 개선안), [`RAG-IMPROVEMENT-PLAN.md`](RAG-IMPROVEMENT-PLAN.md)(RAG 쪽 할 일)
 
-**책을 읽고 쓴 문서가 아니다.** 예스24에 공개된 목차를 보고 그 주제를 이 저장소의 코드에 대조했다. 책의 주장은 옮기지 않았고, 아래 근거는 전부 우리 코드와 문서다. 코드만 읽고 재현하지 않은 것은 `[미검증]`으로 적었다.
+**책을 읽고 쓴 문서가 아니다.** 예스24와 Manning에 공개된 목차를 보고 그 주제를 이 저장소의 코드에 대조했다. 책의 주장은 옮기지 않았고, 아래 근거는 전부 우리 코드와 문서다. 코드만 읽고 재현하지 않은 것은 `[미검증]`으로 적었다.
 
 ---
 
@@ -21,6 +21,13 @@
 | 7 | 컨테이너 로그 크기 상한 없음 | #234 | HTTP 완벽 가이드 21장, OSTEP 파일 시스템 |
 | 8 | PostgreSQL 관측 설정이 기본값 | #236 | Admin 이야기 4·7·9장 |
 | 9 | `open-in-view`를 정한 적이 없음 | #232 | JPA 13.3 |
+| 10 | 예약 작업이 WebSocket heartbeat 스레드에서 돈다 | #244 | Spring Batch in Action 4장 |
+| 11 | 로그인 실패 카운터에 만료가 안 걸릴 수 있다 | #245 | Redis in Action 4·5·11장 |
+| 12 | 결근 배치가 하루를 놓치면 따라잡지 않는다 | #246 | Spring Batch in Action 8·12장 |
+| 13 | 이미지 버전 미고정, 앱 컨테이너가 root | #247 | Docker in Action 6·7·8장 |
+| 14 | 규칙 클래스에 변이 테스트를 써 본다 | #248 | JUnit in Action 6장 |
+
+10~14는 나중에 더한 것이라 번호가 뒤일 뿐이다. **10은 1~3 바로 다음에 본다.** 운영 설정(CPU 1개)에서 매일 밤 겪을 수 있는 문제다.
 
 1~3을 앞에 둔 이유: 1·2는 인증이 의도대로 동작하지 않는 문제고, 3은 외부 서버 하나가 느려질 때 무관한 API까지 멈추는 경로다. 3은 9와 8의 `idle_in_transaction_session_timeout`보다 먼저 해야 한다. 순서를 바꾸면 정상 STT 요청이 끊긴다.
 
@@ -131,6 +138,25 @@
 | 토비의 스프링 3.1 | 예외(4장) | #228. 받은 목차가 4장 뒤에서 잘려 AOP·트랜잭션 장은 대조하지 못했다 | 일부만 봄 |
 | 강의(토비 부트, 김영한), 공룡책 | — | 강의는 목차 대조에서 뺐고, 공룡책은 검색에 안 나왔다. OS는 위 두 권으로 봤다 | 건너뜀 |
 
+### in Action 시리즈
+
+스택과 맞는 여섯 권만 봤다. 『스프링 시큐리티 인 액션』과 『모던 자바 인 액션』은 위 표에 있다.
+
+| 책 | 걸린 주제 | 이 저장소에서 | 상태 |
+|---|---|---|---|
+| Redis in Action | 트랜잭션·카운터·Lua | `INCR`과 `EXPIRE`가 따로 간다 | **#245** |
+| | 분산 락(6.2) | 출근·색인 락. Redis가 죽었을 때의 동작까지 정했다(ADR-0001·0009) | 이미 함 |
+| Spring Batch in Action | 작업 스케줄러(4.3) | heartbeat 스레드를 같이 쓴다. 측정 로그에 남아 있다 | **#244** |
+| | 재시작·감시(8.4·12장) | 결근 배치에 따라잡기가 없다. 색인 배치는 해시로 이어서 돈다 | **#246** |
+| | 프레임워크 도입 | 배치가 둘뿐이라 Spring Batch를 넣지 않는다 | 안 함 |
+| Docker in Action 2판 | 사용자·버전·강화 이미지 | root 실행, `latest` 태그 | **#247** |
+| | 자원 제한(6.1) | 서비스마다 메모리·CPU 상한을 재서 정했다 | 이미 함 |
+| JUnit in Action 3판 | 변이 테스트(6.5) | 쓴 적 없다 | **#248** |
+| | 매개변수 테스트(2.8) | 한 파일만 쓴다. 규칙은 `AGENTS.md`(PR #243) | PR 진행 중 |
+| Spring in Action 6판 | Actuator(15장) | 상태·지표를 열었고 Redis 상태 표시도 만들었다. 직접 만든 지표는 #241에서 시작한다 | #241 |
+| Spring Microservices in Action 2판 | 서킷 브레이커·격벽(7장) | 외부 호출을 트랜잭션 밖으로 빼는 것(#231)이 먼저다. 그 뒤에도 STT가 요청 스레드를 다 쓰면 본다 | #231 다음 |
+| | 추적 ID(8·11장) | `X-Trace-Id`를 이어 쓴다. 앱이 하나라 분산 추적 도구는 필요 없다 | 이미 함 |
+
 ---
 
 ## 4. 관찰만 — 재 보고 이슈로 올릴 것
@@ -156,4 +182,5 @@
 ## 6. 출처
 
 - 디비안: [SQL TUNER for PostgreSQL](https://www.yes24.com/Product/Goods/180515096), [PostgreSQL DBA를 위한 Admin 이야기](https://www.yes24.com/Product/Goods/149195623), [뚝딱 PostgreSQL 레시피](https://www.yes24.com/Product/Goods/129043457)
-- 나머지 책도 예스24 상품 페이지의 목차를 2026-12-28~29에 봤다
+- in Action 시리즈: [Redis](https://www.manning.com/books/redis-in-action), [Spring Batch](https://www.manning.com/books/spring-batch-in-action), [Docker 2판](https://www.manning.com/books/docker-in-action-second-edition), [JUnit 3판](https://www.manning.com/books/junit-in-action-third-edition), [Spring 6판](https://www.manning.com/books/spring-in-action-sixth-edition), [Spring Microservices 2판](https://www.manning.com/books/spring-microservices-in-action-second-edition)
+- 나머지 책은 예스24 상품 페이지의 목차를 2026-12-28~29에 봤다
