@@ -26,8 +26,9 @@
 | 12 | 결근 배치가 하루를 놓치면 따라잡지 않는다 | #246 | Spring Batch in Action 8·12장 |
 | 13 | 이미지 버전 미고정, 앱 컨테이너가 root | #247 | Docker in Action 6·7·8장 |
 | 14 | 규칙 클래스에 변이 테스트를 써 본다 | #248 | JUnit in Action 6장 |
+| 15 | 힙 OOM이 나도 원인을 볼 자료가 안 남는다 | #249 | JVM 밑바닥까지 파헤치기 2·4장 |
 
-10~14는 나중에 더한 것이라 번호가 뒤일 뿐이다. **10은 1~3 바로 다음에 본다.** 운영 설정(CPU 1개)에서 매일 밤 겪을 수 있는 문제다.
+10~15는 나중에 더한 것이라 번호가 뒤일 뿐이다. **10은 1~3 바로 다음에 본다.** 운영 설정(CPU 1개)에서 매일 밤 겪을 수 있는 문제다.
 
 1~3을 앞에 둔 이유: 1·2는 인증이 의도대로 동작하지 않는 문제고, 3은 외부 서버 하나가 느려질 때 무관한 API까지 멈추는 경로다. 3은 9와 8의 `idle_in_transaction_session_timeout`보다 먼저 해야 한다. 순서를 바꾸면 정상 STT 요청이 끊긴다.
 
@@ -157,6 +158,19 @@
 | Spring Microservices in Action 2판 | 서킷 브레이커·격벽(7장) | 외부 호출을 트랜잭션 밖으로 빼는 것(#231)이 먼저다. 그 뒤에도 STT가 요청 스레드를 다 쓰면 본다 | #231 다음 |
 | | 추적 ID(8·11장) | `X-Trace-Id`를 이어 쓴다. 앱이 하나라 분산 추적 도구는 필요 없다 | 이미 함 |
 
+### JVM 밑바닥까지 파헤치기 (인사이트, 2024-04)
+
+| 장 | 이 저장소에서 | 상태 |
+|---|---|---|
+| 2.2 메모리 영역 | 힙 밖 메모리가 400MB 가까이 든다. 컨테이너를 1G로 올렸고 내역(NMT)은 아직 안 쟀다 | #112 |
+| 2.4 OutOfMemoryError, 4장 도구 | 힙 덤프 옵션이 없다. OOM 뒤 재시작(#163)과 같이 넣는다 | **#249** |
+| 3.5~3.7 컬렉터 선택 | 지정하지 않아 Serial GC가 골라졌다. 색인 부하에서는 문제가 없었다(`JVM-GC-COLLECTORS.md`) | #32 |
+| 7장 클래스 로딩, 11.3 AOT | 클래스 데이터 공유(CDS)로 기동 시간을 줄일 수 있다. 기동 시간이 문제였던 기록은 없다 | 관찰만(4절) |
+| 11.2 JIT | CPU가 하나라 기동 직후 JIT 컴파일이 요청과 CPU를 나눠 쓴다 `[추측]`. 부하 측정은 예열 뒤 값을 쓴다 | 관찰만(4절) |
+| 12.5 가상 스레드 | 켜지 않았다. 병목은 스레드가 아니라 DB 커넥션 10개다. 먼저 커넥션을 오래 쥐는 곳(#231)을 고친다 | 안 함(5절) |
+| 13장 스레드 안전성 | 공유 상태는 `ConcurrentHashMap` 두 곳뿐이고 나머지는 Redis·DB에 있다 | 이미 함 |
+| 6·8·10장 클래스 파일·바이트코드·javac | 앱 코드에 바로 적용할 것이 없다 | 해당 없음 |
+
 ---
 
 ## 4. 관찰만 — 재 보고 이슈로 올릴 것
@@ -168,6 +182,7 @@
 | Generic Plan 고정 | 한 연결에서 목록·검색 쿼리를 10번 넘게 돌리고 6번째 이후 시간과 `pg_prepared_statements.generic_plans`를 본다 | 뒤쪽 실행이 앞쪽보다 확실히 느리다 |
 | `chat_rooms` HOT 비율 | `pg_stat_user_tables`의 `n_tup_hot_upd / n_tup_upd` | 채팅 부하 뒤 비율이 낮다. 그때 `fillfactor`를 비교한다 |
 | JSON 압축 | 목록 응답 크기를 잰다 | 현장 통신이 느리고 응답이 수십 KB를 넘는다 |
+| 기동 시간과 JIT 예열 | 컨테이너 시작부터 readiness까지의 시간, 기동 직후 1분의 응답 시간 | 배포 중 끊김이 길다는 말이 나온다. 그때 CDS를 켜고 끄며 비교한다 |
 | `source_chunk_ids` | 근거별 집계가 필요해질 때 | 문자열을 잘라 세는 쿼리가 생긴다 |
 
 ## 5. 하지 않는 것
@@ -176,11 +191,13 @@
 |---|---|
 | `timestamptz`로 전부 바꾸기 | 조선소 한 곳, 한 시간대다. 모든 테이블을 바꾸는 비용에 비해 지금 막는 버그가 없다. 해외 사업장이 생기면 다시 본다 |
 | 이벤트 저장소(outbox) | 잃으면 안 되는 이벤트가 아직 없다. 푸시 알림처럼 재시작 뒤에도 가야 하는 것이 생기면 그때 |
+| 가상 스레드 | 동시 요청을 늘려도 DB 커넥션 10개에서 줄을 선다. 자바 21에서는 `synchronized` 안에서 기다리면 실제 스레드까지 묶이는 문제도 있다. #231 뒤에 다시 본다 |
 | 엔티티 세터 한꺼번에 제거 | 동작이 바뀌지 않는데 고칠 파일이 많다 |
 | 파티셔닝·샤딩·`shared_buffers` 증가 | `DB-IMPROVEMENT-PLAN.md`의 결정을 유지한다 |
 
 ## 6. 출처
 
 - 디비안: [SQL TUNER for PostgreSQL](https://www.yes24.com/Product/Goods/180515096), [PostgreSQL DBA를 위한 Admin 이야기](https://www.yes24.com/Product/Goods/149195623), [뚝딱 PostgreSQL 레시피](https://www.yes24.com/Product/Goods/129043457)
+- [JVM 밑바닥까지 파헤치기](https://www.yes24.com/Product/Goods/126114513)
 - in Action 시리즈: [Redis](https://www.manning.com/books/redis-in-action), [Spring Batch](https://www.manning.com/books/spring-batch-in-action), [Docker 2판](https://www.manning.com/books/docker-in-action-second-edition), [JUnit 3판](https://www.manning.com/books/junit-in-action-third-edition), [Spring 6판](https://www.manning.com/books/spring-in-action-sixth-edition), [Spring Microservices 2판](https://www.manning.com/books/spring-microservices-in-action-second-edition)
 - 나머지 책은 예스24 상품 페이지의 목차를 2026-12-28~29에 봤다
