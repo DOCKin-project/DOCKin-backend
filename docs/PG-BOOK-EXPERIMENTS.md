@@ -3,6 +3,7 @@
 - 작성: 2026-09-15
 - 짝: ShadowFit `E:\init\docs\portfolio\realmysql-experiments.md` (RealMySQL 8.0 → **쓰기 축**). 이 문서는 그 **읽기 축** 판이다.
 - 관계: ADR-0002 3절의 "Real MySQL 매핑"은 PostgreSQL 이관(ADR-0006)으로 **무효**가 됐다(`WORK-BACKLOG.md:150`이 그렇게 적어뒀다). 이 문서가 그 자리를 잇는다.
+- 절 단위 대조: 디비안 세 권의 목차를 코드에 대조한 결과는 [`BOOK-APPLICATION-POINTS.md`](BOOK-APPLICATION-POINTS.md) 2절에 있다(2026-12-29).
 - 개선안: 이 문서의 카드가 낸 근거로 **무엇을 바꿀지**는 `DB-IMPROVEMENT-PLAN.md`에 있다.
 - 표기: 🟢 실측 완료 / 🟡 관찰은 있으나 실험 없음 / ⬜ 미착수. 숫자는 전부 다른 문서에 이미 있는 것이고, 여기서 새로 만든 수치는 없다.
 
@@ -34,7 +35,7 @@
 | 엑셈 | Oracle, PostgreSQL, MySQL Core Architecture 1·2 | 권건우 외 | 2016·2017 | — | 세 DB 아키텍처 비교. ShadowFit(MySQL)과 DOCKin(PG)을 **같은 책에서** 대조할 수 있는 유일한 책 |
 | **디비안** | **SQL TUNER for PostgreSQL (기본원리편)** | 유일환 (『SQL BOOSTER』 저자) | 2026-03 | 460 | 실행계획·인덱스·인덱스 스캔·정렬과 집계·조인 내부·**트랜잭션과 모니터링·VACUUM**. 응용편 예고 |
 | **디비안** | **PostgreSQL DBA를 위한 Admin 이야기** | 김시연·최두원 | 2025-07 | 416 | 환경구축·오브젝트·아키텍처·파라미터·**복제·백업과 복구·모니터링**·트랜잭션과 대기이벤트·Vacuum. 튜닝은 안 다룬다고 명시 |
-| 디비안 | 뚝딱 PostgreSQL 레시피 | 김익서 | 2024-07 | — | 실무 레시피집. 목차 미확인 |
+| 디비안 | 뚝딱 PostgreSQL 레시피 | 김익서 | 2024-07 | — | Oracle SQL을 PostgreSQL로 옮기는 문법 모음 — 시간대·`ON CONFLICT`·윈도 함수·재귀. 목차 확인 2026-12-29 |
 | 디비안 | 친절한 SQL 튜닝 | 조시형 | 2018 | — | **Oracle 기준.** 원리 장만 |
 | 유페이퍼 | PostgreSQL 튜닝 기술(상) | 김철민 | 2024-11 | 454 | 옵티마이저·인덱스·조인·흔한 실수·튜닝 기법. 전자책 |
 | 부크크 | PostgreSQL 9.6 성능 이야기 | 김시연·최두원 | 2017 | — | 9.6 기준. 1·2장(아키텍처·Shared Buffer) PDF 공개 |
@@ -61,7 +62,7 @@
 
 ### 이 단계에선 안 읽는 것
 
-입문서(모두를 위한 PostgreSQL, 현장에서 바로 써먹는 SQL, 9.4 공식 가이드)는 이 저장소가 지나온 자리다. 『뚝딱 레시피』·『인공지능을 위한 PostgreSQL』·『초보자를 위한 PostgreSQL DBA편』은 **목차를 못 봐서 판단을 보류**한다 — 서점 페이지가 비어 있었다. 공식 한글 문서(postgresql.kr)와 pgvector README는 책이 아니라 참조로 곁에 둔다.
+입문서(모두를 위한 PostgreSQL, 현장에서 바로 써먹는 SQL, 9.4 공식 가이드)는 이 저장소가 지나온 자리다. 『뚝딱 레시피』는 목차를 확인하니 문법 레시피집이라 필요할 때 찾아본다(2026-12-29). 『인공지능을 위한 PostgreSQL』·『초보자를 위한 PostgreSQL DBA편』은 **목차를 못 봐서 판단을 보류**한다 — 서점 페이지가 비어 있었다. 공식 한글 문서(postgresql.kr)와 pgvector README는 책이 아니라 참조로 곁에 둔다.
 
 > **디비안·엑셈 두 회사를 놓고 보면** — 둘 다 Oracle에서 출발해 2024~2026년에 PostgreSQL 책을 잇달아 냈다. 디비안은 튜닝(SQL TUNER)·운영(Admin 이야기), 엑셈은 내부 구조(막힘없이)·대기 이벤트(Wait Interface)로 갈린다. RealMySQL 한 권이 하던 일을 PG에서는 이 넷이 나눠 한다.
 
