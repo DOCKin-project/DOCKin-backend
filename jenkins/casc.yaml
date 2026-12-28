@@ -1,0 +1,63 @@
+jenkins:
+  systemMessage: "DOCKin CI/CD"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              id: github
+              username: x-access-token
+              password: "${GITHUB_TOKEN:-}"
+          - usernamePassword:
+              id: dockerhub
+              username: "${DOCKER_USERNAME:-}"
+              password: "${DOCKER_PASSWORD:-}"
+          - string:
+              id: ec2-host
+              secret: "${EC2_HOST:-}"
+          - string:
+              id: ec2-username
+              secret: "${EC2_USERNAME:-}"
+          - string:
+              id: ec2-host-key
+              secret: "${EC2_HOST_KEY:-}"
+          - string:
+              id: ec2-ssh-key-b64
+              secret: "${EC2_SSH_KEY_B64:-}"
+
+jobs:
+  - script: |
+      multibranchPipelineJob('dockin') {
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('dockin')
+                repoOwner('DOCKin-project')
+                repository('DOCKin-backend')
+                repositoryUrl('https://github.com/DOCKin-project/DOCKin-backend')
+                configuredByUrl(false)
+                credentialsId('github')
+                traits {
+                  gitHubBranchDiscovery { strategyId(1) }
+                  // 저장소 안의 PR만 빌드한다. 공개 저장소라 fork PR을 받으면 남의 코드가 도커 소켓을 쥔다.
+                  gitHubPullRequestDiscovery { strategyId(1) }
+                }
+              }
+            }
+          }
+        }
+        // 로컬 Jenkins는 웹훅을 받을 수 없어 주기적으로 훑는다.
+        triggers { periodicFolderTrigger { interval('5m') } }
+      }
