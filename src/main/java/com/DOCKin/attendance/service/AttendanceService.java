@@ -77,9 +77,19 @@ public class AttendanceService {
         try {
             return clockInTx(userId, dto);
         } finally {
+            release(lock, userId);
+        }
+    }
+
+    // 여기까지 오면 출근은 이미 커밋됐거나 자기 예외를 던지는 중이다. 해제 실패가 그 결과를 덮으면 안 된다 —
+    // lease(3초)가 확인과 해제 사이에 끝나거나 Redis가 끊기면 unlock은 예외를 던진다(#264). 남은 키는 lease로 풀린다.
+    private void release(RLock lock, String userId) {
+        try {
             if (lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
+        } catch (Exception e) {
+            log.warn("출근 분산락을 놓지 못했습니다. lease 만료로 풀립니다. userId={}, cause={}", userId, e.toString());
         }
     }
 

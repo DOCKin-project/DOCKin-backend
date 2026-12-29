@@ -30,13 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>{@code AttendanceServiceTest}는 트랜잭션 매니저가 목이라 커넥션 수를 볼 수 없다. 여기서는 <b>풀을 2로 줄이고</b>
  * 서로 다른 사용자 8명이 동시에 출근한다. 요청당 커넥션이 하나면 순서대로 빠지고, 둘이면 두 요청이 하나씩 쥔 채
- * 멈춰 {@code connection-timeout}(2초)에 실패한다. 수정 전 코드(리포지토리 호출 셋이 각자 트랜잭션)로 되돌려
+ * 멈춰 {@code connection-timeout}(10초 — 2초는 느린 기계에서 데드락이 아닌데도 넘었다, #264)에 실패한다. 수정 전 코드(리포지토리 호출 셋이 각자 트랜잭션)로 되돌려
  * 이 테스트가 실제로 실패하는 것을 확인했다.
  */
 @SpringBootTest(properties = {
         "spring.datasource.hikari.maximum-pool-size=2",
         "spring.datasource.hikari.minimum-idle=2",
-        "spring.datasource.hikari.connection-timeout=2000"
+        "spring.datasource.hikari.connection-timeout=10000"
 })
 @DisplayName("출근 풀 데드락 회귀 - 풀 2개에 동시 출근 8건이 전부 성공한다 (#115)")
 class AttendanceClockInPoolTest extends ContainerTestSupport {
