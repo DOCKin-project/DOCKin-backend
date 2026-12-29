@@ -16,6 +16,9 @@ printf '%s\n' "$EC2_HOST_KEY" > "$ssh_dir/known_hosts"
 remote() { ssh -i "$ssh_dir/key" -o "UserKnownHostsFile=$ssh_dir/known_hosts" "$EC2_USERNAME@$EC2_HOST" "$@"; }
 
 # .env는 보내지 않는다 — 비밀값은 호스트에만 있다.
-tar -czf - compose.yaml compose.rerank.yaml nginx scripts/deploy/deploy.sh \
+tar -czf - compose.yaml compose.rerank.yaml nginx scripts/deploy/deploy.sh scripts/backup \
   | remote "mkdir -p '$DEPLOY_DIR' && tar -xzf - -C '$DEPLOY_DIR'"
 remote "cd '$DEPLOY_DIR' && DOCKIN_IMAGE='$DOCKER_USER/dockin-app' bash scripts/deploy/deploy.sh '$TAG'"
+# 백업 상태는 배포할 때마다 보인다. cron이 안 깔린 호스트는 cron 쪽 검사도 돌지 않기 때문이다(#272).
+# 백업 문제로 배포를 실패시키지는 않는다.
+remote "cd '$DEPLOY_DIR' && { crontab -l 2>/dev/null | grep -q dockin-db-backup || echo '경고: 백업 cron이 없다 — bash scripts/backup/install-cron.sh'; bash scripts/backup/check-backup.sh || true; }"

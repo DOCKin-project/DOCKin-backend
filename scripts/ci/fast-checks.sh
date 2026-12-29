@@ -30,3 +30,6 @@ trap 'docker rm -f "$cid" >/dev/null; [ -z "$made_env" ] || rm -f .env' EXIT
 docker cp nginx/nginx.conf "$cid:/etc/nginx/nginx.conf"
 docker cp nginx/conf.d/. "$cid:/etc/nginx/conf.d"
 docker start -a "$cid"
+
+echo "== 백업 검사·cron (#272)"
+bash scripts/ci/backup-test.sh

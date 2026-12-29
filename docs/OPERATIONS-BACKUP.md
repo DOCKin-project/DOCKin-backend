@@ -16,13 +16,28 @@
 |---|---|---|
 | 방식 | `pg_dump -Fc` (custom 포맷, 압축) | 테이블 단위 선택 복구가 되고 `--list`로 내용을 열어볼 수 있다. "만들어졌다"와 "읽힌다"를 갈라 확인하려면 이쪽이어야 한다 |
 | 어디서 | DB 컨테이너 안에서 (`docker exec dockin-db pg_dump`) | 호스트에 pg_dump가 없어도 되고 서버와 같은 메이저 버전이 보장된다 |
-| 언제 | 매일 02:00 (`install-cron.sh`) | 색인 cron 03:00 한 시간 앞. 디스크를 같이 쓰지 않게 |
+| 언제 | 매일 02:00 (`install-cron.sh`), 09:00에 성공 여부 검사 | 색인 cron 03:00 한 시간 앞. 디스크를 같이 쓰지 않게 |
 | 어디에 | `backups/db/dockindb-<ts>.dump` + `.sha256`, 최신 14개 | 하루 하나면 2주 |
 | 오프사이트 | `S3_BACKUP_URI`가 있으면 `aws s3 cp --sse AES256` | 같은 디스크의 백업은 디스크와 같이 죽는다 |
 | 검증 | 덤프 직후 `pg_restore --list`로 항목 수·TABLE DATA 수 | 0이면 실패로 처리하고 파일을 지운다 — 반쪽 파일이 "최신 백업"으로 보이는 것이 없는 것보다 나쁘다 |
 | 기록 | `backups/db/backup.log` 한 줄/회 | `OK`/`FAIL`, 바이트, 항목 수, 소요 초 |
 
 **RPO는 24시간이다.** 하루치 데이터는 잃을 수 있다. 그것을 줄이는 것이 5절이다.
+
+### 운영 호스트에 설치 (#272)
+
+CD가 `scripts/backup/`을 배포 디렉터리로 보낸다. cron은 자동으로 깔지 않는다 — 호스트에서 한 번:
+
+```bash
+# .env에 ALERT_WEBHOOK_URL(Slack 호환)을 먼저 적는다
+S3_BACKUP_URI=s3://<버킷>/db bash scripts/backup/install-cron.sh
+bash scripts/backup/db-backup.sh      # 지금 한 번 떠 보고
+bash scripts/backup/check-backup.sh   # "백업 정상"이 나오는지 본다
+```
+
+`check-backup.sh`는 `FAIL` 줄이 아니라 **26시간 안의 `OK`가 없는지**를 본다. cron에서 매일 09:00, 배포 때마다 한 번 돈다. 호스트가 꺼져 있으면 이 알림도 나가지 않는다 — 바깥에서 보는 감시는 O2의 일이다.
+
+**확인한 것과 안 한 것(2026-12-29).** 검사와 cron 설치는 `scripts/ci/backup-test.sh`(가짜 `crontab`·`curl`, 빠른 검사에서 돈다)로 봤다. 그 전까지 cron 줄은 실행 권한이 없는 스크립트를 `./`로 불러, 설치했더라도 Linux에서는 `Permission denied`였을 것이다 `[추측: git의 파일 모드 100644로 판단]`. 운영 호스트의 cron·`backup.log`·S3 설정과 실제 웹훅 전달은 **확인하지 않았다.**
 
 ## 3. 복구 절차
 
@@ -31,11 +46,11 @@
 docker compose stop dockin-app
 
 # 2. 옆에 풀어서 대조만 본다 (원본은 건드리지 않는다)
-./scripts/backup/db-restore.sh backups/db/dockindb-20260914T020000.dump
+bash scripts/backup/db-restore.sh backups/db/dockindb-20260914T020000.dump
 #    → 테이블별 행 수가 "복구본 | 현재 DB | 차이"로 나온다. 차이가 곧 잃는 양이다.
 
 # 3. 그 숫자를 보고 결정했으면 바꿔치기
-./scripts/backup/db-restore.sh backups/db/dockindb-20260914T020000.dump --swap
+bash scripts/backup/db-restore.sh backups/db/dockindb-20260914T020000.dump --swap
 #    → dockindb → dockindb_old_<ts>, 복구본 → dockindb. RENAME 두 번이라 수 ms.
 
 # 4. 앱을 올린다. Flyway가 validate로 스키마를 다시 확인한다.
@@ -70,7 +85,6 @@ docker compose start dockin-app
 |---|---|---|---|
 | WAL 아카이브 + `pg_basebackup` (PITR) | `archive_mode=on`, `archive_command`로 WAL을 볼륨/S3에, 주 1회 베이스 백업 | RPO 24시간 → **분 단위**, 임의 시점 복구 | WAL 볼륨(쓰기량에 비례), 복구 절차가 한 단계 더(`recovery_target_time`), `compose.yaml` DB command에 인자 추가 |
 | S3 버킷 버전관리 (D2) | `aws s3api put-bucket-versioning --bucket $S3_BUCKET_NAME --versioning-configuration Status=Enabled` + 수명주기 | 작업일지 사진·휴가 증빙의 실수 삭제 복구 | 저장 비용 약간 |
-| 백업 실패 알림 | `backup.log`의 `FAIL` → 알림 | 실패를 사람이 로그를 열어야 아는 상태에서 벗어남 | O2(알림 4개)와 함께 |
 
 PITR을 지금 안 한 이유: 가정표 3-1이 근태 3 TPS, 3-3이 채팅 30 msg/s다. **하루 유실이 실제로 얼마인지**를 파일럿(H1)에서 보고 정한다. 채팅이 붙으면 24시간이 너무 길 수 있고, 그때 위 표의 첫 줄을 한다.
 
@@ -80,5 +94,6 @@ PITR을 지금 안 한 이유: 가정표 3-1이 근태 3 TPS, 3-3이 채팅 30 m
 |---|---|
 | `scripts/backup/db-backup.sh` | 덤프 + 읽힘 확인 + 체크섬 + (S3) + 회전 + 로그 |
 | `scripts/backup/db-restore.sh` | 옆에 풀기 + 테이블별 대조. `--keep` 남김, `--swap` 바꿔치기(앱이 떠 있으면 거부) |
-| `scripts/backup/install-cron.sh` | 02:00 crontab 한 줄. 두 번 돌려도 한 줄 |
+| `scripts/backup/install-cron.sh` | crontab 두 줄(02:00 백업, 09:00 검사). 두 번 돌려도 그대로 |
+| `scripts/backup/check-backup.sh` | 26시간 안에 성공한 백업이 없으면 실패 + 웹훅 알림 |
 | `backups/` | `.gitignore`. 덤프는 저장소에 넣지 않는다 |
