@@ -28,8 +28,7 @@ docker run -d --name "$NAME-app" --network "$NAME" \
   -e JWT_SECRET=c21va2UtdGVzdC1vbmx5LXNtb2tlLXRlc3Qtb25seS1zbW9rZS10ZXN0LW9ubHk= \
   -e JWT_EXPIRATION=60000 -e JWT_REFRESH_EXPIRATION=60000 \
   -e AI_SERVER_URL=http://localhost:9999 \
-  -e cloud.aws.credentials.access-key=smoke -e cloud.aws.credentials.secret-key=smoke \
-  -e cloud.aws.region.static=ap-northeast-2 -e cloud.aws.s3.bucket=smoke \
+  -e AWS_ACCESS_KEY=smoke -e AWS_SECRET_KEY=smoke -e AWS_REGION=ap-northeast-2 -e S3_BUCKET_NAME=smoke \
   "$IMAGE" >/dev/null
 
 for i in $(seq 60); do
