@@ -63,10 +63,14 @@ CORS_ALLOWED_ORIGINS=https://실제-도메인
 ## 4. 하지 않는 것
 
 - **무중단이 아니다.** `container_name`이 고정이라 옛 컨테이너를 내려야 새 것이 뜬다. 기동 동안(수십 초) 502. 배포는 사용이 적은 시간에. 블루-그린은 nginx upstream 둘 + 이름 없는 컨테이너가 필요하다 — 파일럿에서 배포 중 502가 실제로 문제가 되면 한다.
-- **인프라 컨테이너를 바꾸지 않는다.** `--no-deps`로 앱만 바꾸고, 마지막에 빠진 컨테이너를 올릴 때도 `--no-recreate`를 쓴다(#270). compose.yaml에서 DB·Redis·임베딩·nginx 설정을 바꿨으면, 복사는 Jenkins가 하지만 적용은 사람이 `docker compose -f compose.yaml up -d --no-deps <서비스>`로 한다(DB 재시작을 자동으로 하지 않기 위해). 적용이 밀린 서비스는 배포 로그에 `경고: … 적용하지 않았다`로 찍힌다(`.env`에 `RERANK=on`이면 `-f compose.rerank.yaml`도 붙인다).
+- **인프라 컨테이너를 바꾸지 않는다.** `--no-deps`로 앱만 바꾸고, 마지막에 빠진 컨테이너를 올릴 때도 `--no-recreate`를 쓴다(#270). compose.yaml에서 DB·Redis·임베딩 설정을 바꿨으면, 복사는 Jenkins가 하지만 적용은 사람이 `docker compose -f compose.yaml up -d --no-deps <서비스>`로 한다(DB 재시작을 자동으로 하지 않기 위해). 적용이 밀린 서비스는 배포 로그에 `경고: … 적용하지 않았다`로 찍힌다(`.env`에 `RERANK=on`이면 `-f compose.rerank.yaml`도 붙인다).
 - **마이그레이션을 따로 돌리지 않는다**(PRODUCTION-READINESS D4). 인스턴스가 하나라 기동 시 Flyway가 한 번만 돈다. 둘이 되면 배포 단계에 `flyway migrate`를 먼저 넣는다.
 
+- **nginx는 예외다**(#271). 상태가 없어, `nginx/`의 파일이나 compose의 nginx 정의가 바뀌면 `deploy.sh`가 `nginx -t`로 검사한 뒤 다시 만든다(1초 안팎 끊기고 WebSocket은 다시 붙는다). 검사에 실패하면 옛 nginx를 그대로 두고 배포를 실패로 끝낸다 — 앱은 이미 바뀐 상태다. 마지막으로 적용한 설정은 `.env`의 `NGINX_CONF_HASH`에 남는다.
+
 ## 5. 롤백
+
+**롤백은 이미지만 되돌린다.** `compose.yaml`과 `nginx/`는 호스트에 새 것이 남는다. 설정을 되돌리려면 main에서 그 커밋을 revert해 다시 배포한다.
 
 ```bash
 # 호스트에서
