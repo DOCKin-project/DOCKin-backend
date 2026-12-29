@@ -143,6 +143,30 @@ class LoginAttemptsRedisTest extends ContainerTestSupport {
     }
 
     @Test
+    @DisplayName("만료 없이 남은 카운터가 상한에 닿아 있으면, 429로 답하면서 창 길이의 만료를 다시 건다")
+    void 만료_없는_상한_카운터() {
+        LoginAttempts attempts = new LoginAttempts(redisson, 3, 10);
+        String user = user();
+        redisson.getAtomicLong("login:fail:" + user).set(3);
+
+        assertThatThrownBy(() -> attempts.check(user)).isInstanceOf(LoginAttemptsExceededException.class);
+
+        assertThat(redisson.getAtomicLong("login:fail:" + user).remainTimeToLive()).isBetween(590_000L, 600_000L);
+    }
+
+    @Test
+    @DisplayName("만료 없이 남은 카운터는 다음 실패가 만료를 건다")
+    void 만료_없는_카운터() {
+        LoginAttempts attempts = new LoginAttempts(redisson, 10, 10);
+        String user = user();
+        redisson.getAtomicLong("login:fail:" + user).set(1);
+
+        attempts.failed(user);
+
+        assertThat(redisson.getAtomicLong("login:fail:" + user).remainTimeToLive()).isBetween(590_000L, 600_000L);
+    }
+
+    @Test
     @DisplayName("Redis가 죽으면 503이다 - AiQuota와 반대로 닫는다. 어차피 블랙리스트가 닫혀 토큰을 쓸 데가 없다")
     void 레디스_장애_시_닫힘() {
         try (GenericContainer<?> dying = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
