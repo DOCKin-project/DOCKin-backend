@@ -32,7 +32,7 @@ if [[ -f .env ]]; then
 fi
 
 DB_CONTAINER=${DB_CONTAINER:-dockin-db}
-APP_CONTAINER=${APP_CONTAINER:-dockin-app}
+APP_CONTAINER=${APP_CONTAINER:-dockin-app-1}   # compose의 container_name. 서비스 이름(dockin-app)이 아니다
 DB_USER=${DB_USER:-${DB_USERNAME:-root}}
 DB_NAME=${DB_NAME:-dockindb}
 
@@ -61,7 +61,7 @@ if [[ -f "$DUMP.sha256" ]]; then
 fi
 
 if [[ "$MODE" == swap ]] && docker inspect -f '{{.State.Running}}' "$APP_CONTAINER" 2>/dev/null | grep -q true; then
-    echo "앱이 떠 있다. 먼저 내린다: docker compose stop $APP_CONTAINER" >&2
+    echo "앱이 떠 있다. 먼저 내린다: docker compose stop dockin-app" >&2
     exit 1
 fi
 
@@ -112,7 +112,7 @@ case "$MODE" in
         psql_admin -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$DB_NAME' AND pid <> pg_backend_pid()" >/dev/null
         psql_admin -c "ALTER DATABASE \"$DB_NAME\" RENAME TO \"$OLD_DB\""
         psql_admin -c "ALTER DATABASE \"$RESTORE_DB\" RENAME TO \"$DB_NAME\""
-        echo "바꿔치기 완료. 옛 DB는 $OLD_DB 로 남아 있다. 앱을 올린다: docker compose start $APP_CONTAINER"
+        echo "바꿔치기 완료. 옛 DB는 $OLD_DB 로 남아 있다. 앱을 올린다: docker compose start dockin-app"
         echo "되돌리려면: 앱 내리고 RENAME을 반대로."
         ;;
 esac

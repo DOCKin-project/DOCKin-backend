@@ -10,6 +10,12 @@ dup=$(ls src/main/resources/db/migration | sed -nE 's/^(V[0-9]+)__.*/\1/p' | sor
 echo "== 셸 스크립트 문법"
 for f in scripts/deploy/*.sh scripts/ci/*.sh scripts/backup/*.sh; do bash -n "$f"; done
 
+echo "== 스크립트의 컨테이너 이름 (#269)"
+# 없는 이름을 docker inspect 하면 "안 떠 있다"로 읽혀 가드가 조용히 통과한다.
+for name in $(grep -rhoE '(APP|DB)_CONTAINER=(\$\{[A-Z_]+:-)?[A-Za-z0-9_-]+' scripts --include='*.sh' | sed 's/.*:-//; s/.*=//' | sort -u); do
+  grep -qE "container_name: $name[[:space:]]*$" compose.yaml || { echo "compose.yaml에 없는 컨테이너 이름: $name"; exit 1; }
+done
+
 echo "== compose 설정"
 made_env=
 if [ ! -f .env ]; then cp .env.example .env; made_env=1; fi
