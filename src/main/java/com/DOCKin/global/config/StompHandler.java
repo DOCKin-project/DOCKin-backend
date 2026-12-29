@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageDeliveryException;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
@@ -42,6 +43,12 @@ public class StompHandler implements ChannelInterceptor {
     private static final Pattern ROOM_DESTINATION = Pattern.compile("^/sub/chat/room/(\\d+)$");
     /** 방 목록 갱신({@code rooms})과 발신 실패 통지({@code errors}, ADR-0008 D1). 둘 다 본인만 구독한다. */
     private static final Pattern USER_ROOMS_DESTINATION = Pattern.compile("^/sub/user/([^/]+)/(rooms|errors)$");
+
+    /**
+     * 클라이언트가 보낼 수 있는 곳은 컨트롤러뿐이다(#320). 검사가 없으면 {@code /sub/...}로 보낸 프레임을
+     * 브로커가 그대로 구독자에게 돌려, {@code ChatController}의 멤버 검사와 보낸 사람 덮어쓰기를 건너뛴다.
+     */
+    private static final String APP_DESTINATION_PREFIX = "/pub/";
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -109,6 +116,15 @@ public class StompHandler implements ChannelInterceptor {
             }
             authorizeSubscription(userId, accessor.getDestination());
             log.info("구독 요청 - 유저: {}, 경로: {}", userId, accessor.getDestination());
+        }
+
+        // 3. 메시지 전송 (SEND, 그리고 클라이언트가 직접 만든 MESSAGE 프레임도 같은 유형이다)
+        else if (SimpMessageType.MESSAGE == accessor.getMessageType()) {
+            String destination = accessor.getDestination();
+            if (destination == null || !destination.startsWith(APP_DESTINATION_PREFIX)) {
+                log.warn("전송 거부 - 허용되지 않은 목적지: destination={}", destination);
+                throw new BusinessException(ErrorCode.CHATROOM_AUTHOR);
+            }
         }
 
         return message;
