@@ -132,9 +132,8 @@ class ChatReconnectCatchUpMeasurementTest extends ContainerTestSupport {
         StompSession receiverSession = connect(receiver);
         subscribe(receiverSession, live);
         awaitSubscription(live);                      // 프로브가 닿을 때까지 (simple broker는 RECEIPT를 안 준다)
-        live.expect(BEFORE);
         for (int i = 0; i < BEFORE; i++) send("before-" + i);
-        assertTrue(live.await(10), "붙어 있는 동안 보낸 것을 다 받아야 한다");
+        assertTrue(live.awaitLive(BEFORE, 10), "붙어 있는 동안 보낸 것을 다 받아야 한다");
         long cursor = live.maxSeq();                  // chat_test.html의 lastSeq — 프로브 포함, 받은 것 중 최대
 
         // ---- 2. 끊김 ----
@@ -155,7 +154,6 @@ class ChatReconnectCatchUpMeasurementTest extends ContainerTestSupport {
         StompSession again = connect(receiver);
         subscribe(again, after);
         awaitSubscription(after);
-        after.expect(OVERLAP);
         Thread overlap = new Thread(() -> { for (int i = 0; i < OVERLAP; i++) send("overlap-" + i); });
         overlap.start();
 
@@ -183,7 +181,7 @@ class ChatReconnectCatchUpMeasurementTest extends ContainerTestSupport {
             if (slice.get("content").isEmpty()) hasNext = false;
         }
         overlap.join();
-        assertTrue(after.await(10), "겹침 창의 실시간 전파를 다 받아야 한다");
+        assertTrue(after.awaitLive(OVERLAP, 10), "겹침 창의 실시간 전파를 다 받아야 한다");
 
         // ---- 검증 ----
         int total = BEFORE + WHILE_GONE + OVERLAP;
@@ -191,7 +189,7 @@ class ChatReconnectCatchUpMeasurementTest extends ContainerTestSupport {
         List<Long> seqs = new ArrayList<>(after.received.values());  // 구멍 검사는 프로브 포함 — seq는 프로브도 차지한다
         seqs.sort(Long::compare);
 
-        long naiveGot = live.countReal() + after.liveOnly.get();     // 따라잡기 없이 실시간 전파로만 받았을 것
+        long naiveGot = live.countReal() + after.liveIds.size();     // 따라잡기 없이 실시간 전파로만 받았을 것
         int liveDup = after.liveDup.get();
 
         System.out.println();
@@ -225,12 +223,21 @@ class ChatReconnectCatchUpMeasurementTest extends ContainerTestSupport {
     private final class Receiver implements StompFrameHandler {
         final ConcurrentHashMap<Long, Long> received = new ConcurrentHashMap<>();   // 프로브 포함 — 프로브도 방의 seq를 차지하는 진짜 메시지다
         final Set<Long> probes = ConcurrentHashMap.newKeySet();
+        // 이 구독이 실시간 전파로 받은 진짜 메시지. 따라잡기가 먼저 가져갔어도 센다 — liveOnly로 세면
+        // 그 순서가 뒤바뀐 만큼 "따라잡기 없는 수신자"가 덜 받은 것으로 나온다(#265)
+        final Set<Long> liveIds = ConcurrentHashMap.newKeySet();
         final AtomicInteger liveOnly = new AtomicInteger();
         final AtomicInteger liveDup = new AtomicInteger();
         volatile CountDownLatch latch = new CountDownLatch(0);
 
         void expect(int n) { latch = new CountDownLatch(n); }
         boolean await(int seconds) throws InterruptedException { return latch.await(seconds, TimeUnit.SECONDS); }
+        /** 진짜 메시지가 n건 올 때까지. 프로브 latch는 늦게 온 프로브도 깎으므로 여기에 쓰지 않는다. */
+        boolean awaitLive(int n, int seconds) throws InterruptedException {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+            while (liveIds.size() < n && System.nanoTime() < deadline) Thread.sleep(20);
+            return liveIds.size() >= n;
+        }
         long maxSeq() { return received.values().stream().mapToLong(Long::longValue).max().orElse(0); }
         long countReal() { return received.keySet().stream().filter(id -> !probes.contains(id)).count(); }
 
@@ -242,7 +249,7 @@ class ChatReconnectCatchUpMeasurementTest extends ContainerTestSupport {
                 long rs = n.get("roomSeq").asLong();
                 if (n.get("content").asText().startsWith("probe-")) { probes.add(id); received.putIfAbsent(id, rs); latch.countDown(); return; }
                 if (received.putIfAbsent(id, rs) == null) liveOnly.incrementAndGet(); else liveDup.incrementAndGet();
-                latch.countDown();
+                liveIds.add(id);
             } catch (Exception e) { throw new RuntimeException(e); }
         }
     }
