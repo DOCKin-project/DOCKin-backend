@@ -1,7 +1,7 @@
 package com.DOCKin.ai.quota;
 
+import com.DOCKin.global.redis.ExpiringCounter;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RAtomicLong;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -85,12 +85,8 @@ public class AiQuota {
         LocalDate today = now.toLocalDate();
         long used;
         try {
-            RAtomicLong counter = redissonClient.getAtomicLong(key(kind, userId, today));
-            used = counter.incrementAndGet();
-            if (used == 1) {
-                // 첫 호출이 TTL을 건다. 이후 호출은 건드리지 않는다 — 매번 걸면 자정이 밀린다.
-                counter.expire(untilMidnight(now));
-            }
+            // 만료는 없을 때만 걸린다 — 매번 걸면 자정이 밀린다.
+            used = ExpiringCounter.increment(redissonClient, key(kind, userId, today), untilMidnight(now));
         } catch (RuntimeException e) {
             log.warn("AI 한도 카운터를 쓸 수 없어 검사 없이 통과시킵니다. kind={}, userId={}, cause={}",
                     kind.key(), userId, e.toString());

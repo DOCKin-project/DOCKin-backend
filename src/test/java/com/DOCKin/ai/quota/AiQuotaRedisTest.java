@@ -143,6 +143,19 @@ class AiQuotaRedisTest extends ContainerTestSupport {
     }
 
     @Test
+    @DisplayName("만료 없이 남은 카운터는 다음 호출이 자정까지의 만료를 건다")
+    void 만료_없는_카운터() {
+        String user = user();
+        String key = "quota:ai:chatbot:" + user + ":2026-09-16";
+        redisson.getAtomicLong(key).set(1);
+
+        quota(redisson, AT_23, 10).consume(AiQuotaKind.CHATBOT, user);
+
+        assertThat(redisson.getAtomicLong(key).remainTimeToLive())
+                .isBetween(Duration.ofMinutes(59).toMillis(), Duration.ofHours(1).toMillis());
+    }
+
+    @Test
     @DisplayName("Redis가 죽으면 검사 없이 통과한다 - 블랙리스트와 반대로 연다")
     void 레디스_장애_시_열림() {
         // 공유 컨테이너를 끌 수는 없으니 이 테스트만의 Redis를 하나 띄웠다가 죽인다.

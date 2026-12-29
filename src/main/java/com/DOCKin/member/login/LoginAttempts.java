@@ -2,6 +2,7 @@ package com.DOCKin.member.login;
 
 import com.DOCKin.global.error.BusinessException;
 import com.DOCKin.global.error.ErrorCode;
+import com.DOCKin.global.redis.ExpiringCounter;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RAtomicLong;
 import org.redisson.api.RedissonClient;
@@ -76,11 +77,15 @@ public class LoginAttempts {
             RAtomicLong counter = counter(userId);
             failed = counter.get();
             remainingMs = failed >= max ? counter.remainTimeToLive() : 0;
+            if (remainingMs == -1) {
+                // 만료 없이 남은 키(#245). 여기서 걸지 않으면 failed까지 가지 못해 영영 막힌다.
+                counter.expire(window);
+            }
         } catch (RuntimeException e) {
             throw unavailable(userId, e);
         }
         if (failed >= max) {
-            // TTL이 없는 키(-1)는 생기지 않지만, 생겼다면 창 길이로 답한다. 0으로 답하면 클라이언트가 바로 재시도한다.
+            // TTL이 없던 키(-1)는 창 길이로 답한다. 0으로 답하면 클라이언트가 바로 재시도한다.
             long retryAfter = remainingMs > 0 ? (remainingMs + 999) / 1000 : window.toSeconds();
             log.warn("로그인 시도 제한. userId={}, failed={}, retryAfter={}s", userId, failed, retryAfter);
             throw new LoginAttemptsExceededException(retryAfter);
@@ -90,11 +95,7 @@ public class LoginAttempts {
     /** 비밀번호가 틀렸다(또는 사원번호가 없다 — 둘을 가르지 않는다). 창 안의 첫 실패가 TTL을 건다. */
     public void failed(String userId) {
         try {
-            RAtomicLong counter = counter(userId);
-            long failed = counter.incrementAndGet();
-            if (failed == 1) {
-                counter.expire(window);
-            }
+            ExpiringCounter.increment(redissonClient, KEY_PREFIX + userId, window);
         } catch (RuntimeException e) {
             throw unavailable(userId, e);
         }
