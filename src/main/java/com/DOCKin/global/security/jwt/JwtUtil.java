@@ -39,17 +39,25 @@ public class JwtUtil {
         this.refreshTokenExpTime = refreshTokenExpTime;
     }
 
+    /**
+     * 토큰 종류(#229). 전에는 두 토큰의 모양이 같아 리프레시 토큰이 API 인증에도 통했다.
+     * 인증은 {@link #isAccessToken}이 참인 것만 받는다 — 종류가 없는 예전 토큰도 받지 않는다.
+     */
+    private static final String TYPE_CLAIM = "typ";
+    private static final String ACCESS = "access";
+    private static final String REFRESH = "refresh";
+
     // Access Token 생성
     public String createAccessToken(CustomUserInfoDto member){
-        return createToken(member, accessTokenExpTime);
+        return createToken(member, accessTokenExpTime, ACCESS);
     }
 
     public String createRefreshToken(CustomUserInfoDto member) {
-        return createToken(member, refreshTokenExpTime);
+        return createToken(member, refreshTokenExpTime, REFRESH);
     }
 
     // 빌더 패턴으로 데이터를 직접 주입하여 누락 방지
-    private String createToken(CustomUserInfoDto member, long expireTime){
+    private String createToken(CustomUserInfoDto member, long expireTime, String type){
         ZonedDateTime now = ZonedDateTime.now();
         ZonedDateTime tokenValidity = now.plusSeconds(expireTime);
 
@@ -61,6 +69,7 @@ public class JwtUtil {
                 .claim("userId", member.getUserId())
                 .claim("name", member.getName())
                 .claim("role", member.getRole())
+                .claim(TYPE_CLAIM, type)
                 .setIssuedAt(Date.from(now.toInstant()))
                 .setExpiration(Date.from(tokenValidity.toInstant()))
                 .signWith(key, SignatureAlgorithm.HS256)
@@ -89,6 +98,11 @@ public class JwtUtil {
             log.info("JWT claims string is empty.", e);
         }
         return false;
+    }
+
+    /** {@link #isValidToken}이 참인 토큰에만 부른다. */
+    public boolean isAccessToken(String token){
+        return ACCESS.equals(parseClaims(token).get(TYPE_CLAIM, String.class));
     }
 
     public long getExpiration(String token){

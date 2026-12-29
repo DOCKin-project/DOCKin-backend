@@ -49,6 +49,7 @@ class JwtAuthFilterTest {
     @DisplayName("대조군: 유효하고 블랙리스트에 없는 토큰은 인증을 세운다")
     void 정상() throws Exception {
         when(jwtUtil.isValidToken("t")).thenReturn(true);
+        when(jwtUtil.isAccessToken("t")).thenReturn(true);
         when(blacklist.isBlacklisted("t")).thenReturn(false);
         when(jwtUtil.getUserId("t")).thenReturn("u1");
         when(userDetailsService.loadUserByUsername("u1"))
@@ -65,6 +66,7 @@ class JwtAuthFilterTest {
     @DisplayName("블랙리스트 조회가 예외로 끝나면 인증을 세우지 않는다 - Redis 장애는 401이지 통과가 아니다")
     void 블랙리스트_예외면_인증_없음() throws Exception {
         when(jwtUtil.isValidToken("t")).thenReturn(true);
+        when(jwtUtil.isAccessToken("t")).thenReturn(true);
         when(blacklist.isBlacklisted("t")).thenThrow(new RedisConnectionException("Unable to connect"));
 
         filter.doFilter(requestWith("t"), new MockHttpServletResponse(), chain);

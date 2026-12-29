@@ -2,6 +2,7 @@ package com.DOCKin.member.service;
 
 import com.DOCKin.global.error.BusinessException;
 import com.DOCKin.global.error.ErrorCode;
+import com.DOCKin.global.security.jwt.JwtBlacklist;
 import com.DOCKin.global.security.jwt.JwtUtil;
 import com.DOCKin.global.testsupport.ContainerTestSupport;
 import com.DOCKin.member.dto.CustomUserInfoDto;
@@ -87,7 +88,7 @@ class RefreshTokenRevocationTest extends ContainerTestSupport {
 
     private String store(String userId) {
         String token = token(userId, "현재 토큰");
-        jdbc.update("INSERT INTO refresh_token (user_id, token) VALUES (?, ?)", userId, token);
+        jdbc.update("INSERT INTO refresh_token (user_id, token) VALUES (?, ?)", userId, JwtBlacklist.fingerprint(token));
         return token;
     }
 

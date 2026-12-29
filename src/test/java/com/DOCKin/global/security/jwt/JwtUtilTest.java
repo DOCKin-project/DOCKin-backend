@@ -38,6 +38,15 @@ class JwtUtilTest {
     }
 
     @Test
+    @DisplayName("액세스 토큰만 액세스 토큰이다 (#229)")
+    void tokenTypeSeparatesAccessFromRefresh() {
+        JwtUtil util = new JwtUtil(SECRET, 3600, 86400);
+
+        assertThat(util.isAccessToken(util.createAccessToken(worker()))).isTrue();
+        assertThat(util.isAccessToken(util.createRefreshToken(worker()))).isFalse();
+    }
+
+    @Test
     @DisplayName("만료된 토큰은 isValidToken이 false, parseClaims는 클레임을 그대로 돌려준다")
     void expiredTokenStillYieldsClaims() {
         JwtUtil util = new JwtUtil(SECRET, -60, -60);
