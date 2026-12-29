@@ -60,17 +60,39 @@ env_set() {
   if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi
 }
 
+# 서비스의 compose 정의가 떠 있는 컨테이너와 다른가. 알 수 없으면(컨테이너·해시 없음) "같다"로 본다.
+definition_changed() {
+  local want cid have
+  want=$(compose config --hash "$1" 2>/dev/null | awk '{print $2}')
+  cid=$(compose ps -a -q "$1" 2>/dev/null)
+  [ -n "$want" ] && [ -n "$cid" ] || return 1
+  have=$($DOCKER inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$cid" 2>/dev/null) || return 1
+  [ "$want" != "$have" ]
+}
+
+# nginx는 상태가 없어 배포가 설정까지 적용한다(#271). 파일만 덮어써서는 안 바뀐다 — nginx는 reload 전까지 옛 설정이고,
+# 파일 하나로 마운트한 nginx.conf는 tar가 새 파일로 바꾸면 컨테이너에 옛 것이 남는다. 그래서 재생성한다(1초 안팎 끊긴다).
+# 마지막으로 적용한 설정의 해시를 .env에 적고, 파일이나 compose 정의가 달라졌을 때만 다시 만든다.
+apply_nginx() {
+  local hash
+  [ -f nginx/nginx.conf ] || return 0
+  hash=$(sha256sum nginx/nginx.conf nginx/conf.d/*.conf | sha256sum | cut -c1-16)
+  if [ "$(env_get NGINX_CONF_HASH)" = "$hash" ] && ! definition_changed dockin-nginx; then return 0; fi
+  log "nginx 설정이 바뀌었다 — 검사 후 다시 만든다"
+  # 떠 있는 nginx는 그대로 두고 새 파일을 일회용 컨테이너에서 먼저 검사한다.
+  compose run --rm --no-deps -T dockin-nginx nginx -t \
+    || die "앱은 배포됐지만 nginx 설정이 틀려 적용하지 않았다. 고치기 전에 nginx가 재시작되면 뜨지 않는다"
+  compose up -d --no-deps --force-recreate dockin-nginx || die "앱은 배포됐지만 nginx를 다시 만들지 못했다"
+  env_set NGINX_CONF_HASH "$hash"
+}
+
 # compose.yaml은 바뀌었는데 컨테이너는 옛 설정으로 도는 서비스를 알린다. 적용은 사람이 한다(#270).
 # compose가 컨테이너에 붙인 설정 해시와 지금 파일의 해시를 견준다. 알리기만 하므로 실패해도 배포는 성공이다.
 report_pending() {
-  local svc want cid have
+  local svc
   for svc in $(compose config --services 2>/dev/null); do
     [ "$svc" = dockin-app ] && continue
-    want=$(compose config --hash "$svc" 2>/dev/null | awk '{print $2}')
-    cid=$(compose ps -a -q "$svc" 2>/dev/null)
-    [ -n "$want" ] && [ -n "$cid" ] || continue
-    have=$($DOCKER inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$cid" 2>/dev/null) || continue
-    [ "$want" = "$have" ] || log "경고: $svc 설정이 바뀌었지만 적용하지 않았다. 적용: docker compose $COMPOSE_FILES up -d --no-deps $svc"
+    ! definition_changed "$svc" || log "경고: $svc 설정이 바뀌었지만 적용하지 않았다. 적용: docker compose $COMPOSE_FILES up -d --no-deps $svc"
   done
 }
 
@@ -123,7 +145,7 @@ esac
 
 CURRENT=$(env_get IMAGE_TAG)
 if [ "$CURRENT" = "$TARGET" ] && [ "$(health)" = "healthy" ]; then
-  log "$TARGET가 이미 떠 있다 — 할 일 없음"; exit 0
+  log "$TARGET가 이미 떠 있다 — 앱은 할 일 없음"; IMAGE_TAG=$TARGET apply_nginx; exit 0
 fi
 
 if run_tag "$TARGET"; then
@@ -132,6 +154,7 @@ if run_tag "$TARGET"; then
   # nginx 등 나머지가 내려가 있으면(첫 배포, 재부팅 뒤) 올린다.
   # --no-recreate가 없으면 compose.yaml이 바뀐 DB·Redis가 배포 중에 재생성된다(#270).
   IMAGE_TAG=$TARGET compose up -d --no-recreate
+  IMAGE_TAG=$TARGET apply_nginx
   IMAGE_TAG=$TARGET report_pending
   printf '%s ok   %s <- %s\n' "$(date '+%F %T')" "$TARGET" "${CURRENT:-none}" >> "$HISTORY"
   log "완료: $TARGET"
