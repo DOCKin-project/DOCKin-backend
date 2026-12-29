@@ -16,8 +16,17 @@
 #   P@5 +0.10 · +0.05 · +0.12 (measure/search-eval/rerank-models-2026-11-28).
 #   더 큰 BAAI/bge-reranker-v2-m3(568M)는 품질이 조금 낫지만(ko +0.11) CPU에서 8.4~10.7초라 못 쓴다 — GPU 호스트가 생기면 다시 본다.
 #   영어는 거의 안 오른다. 영어는 번역본 색인(ADR-0015)으로 푼다.
+# 컨테이너 로그 크기 상한(#234). json-file 기본값은 상한이 없어 디스크를 채울 수 있다.
+# 컨테이너당 최대 10MB x 5 = 50MB. 운영 증가량을 재 보고 정한 값은 아니다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   dockin-reranker:
+    logging: *default-logging
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest
     container_name: dockin-reranker
     command:

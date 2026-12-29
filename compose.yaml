@@ -1,7 +1,16 @@
 version: '3.8'
 
+# 컨테이너 로그 크기 상한(#234). json-file 기본값은 상한이 없어 디스크를 채울 수 있다.
+# 컨테이너당 최대 10MB x 5 = 50MB. 운영 증가량을 재 보고 정한 값은 아니다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   dockin-nginx:
+    logging: *default-logging
     image: nginx:latest
     ports:
       - "80:80"
@@ -34,6 +43,7 @@ services:
           cpus: '1.0'
 
   dockin-app:
+    logging: *default-logging
     # build를 되살렸다 (P2-15-9, 2026-08-08).
     #
     # 주석 처리돼 있던 동안 `docker compose up`은 이미지를 만들지 않고 로컬에 남아 있는
@@ -146,6 +156,7 @@ services:
           cpus: '1.0'
 
   dockin-redis:
+    logging: *default-logging
     image: redis:7-alpine
     container_name: dockin-redis
     # 셋 다 "재배포·가득 참에 조용히 무너지지 않게"다 (WORK-BACKLOG P2-19).
@@ -205,6 +216,7 @@ services:
   # 이미지는 pgvector 포함본을 쓴다. 순수 postgres의 상위 집합이라 지금 비용이 없고,
   # 2b(pgvector 도입) 때 이미지를 다시 바꾸지 않아도 된다.
   DOCKin-DB:
+    logging: *default-logging
     image: pgvector/pgvector:pg17
     container_name: dockin-db
     # dockin-redis와 같은 이유(그쪽 주석). DB 없이 앱은 Flyway에서 기동 실패한다 — 위의 재시작
@@ -273,6 +285,7 @@ services:
   # dockin-app이 depends_on을 걸지 않는 이유: 임베딩 서버가 죽어도 검색은 LIKE 폴백으로 동작해야 하므로
   # 기동 의존성을 만들지 않는다(ADR-0001의 "Redis가 죽어도 DB가 최종 방어선" 원칙과 동일).
   dockin-embedding:
+    logging: *default-logging
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest
     container_name: dockin-embedding
     command:
