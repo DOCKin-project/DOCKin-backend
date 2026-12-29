@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -32,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -363,5 +365,37 @@ class AttendanceServiceTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.getMyAttendanceRecords(USER_ID, to.minusDays(366), to)); // 367일
         assertEquals(ErrorCode.ATTENDANCE_RANGE_TOO_LONG, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("저장한 뒤 락 해제가 예외를 던져도 출근은 성공으로 돌려준다 (#264)")
+    void clockin_unlockFails_stillReturnsSavedRecord() {
+        AttendanceService service = serviceWithClock(fixedClockAt(5, 0));
+        stubLockAcquired();
+        when(memberRepository.findByUserId(USER_ID)).thenReturn(Optional.of(member()));
+        when(attendanceRepository.findByMemberAndWorkDate(any(), any())).thenReturn(Optional.empty());
+        when(attendanceRepository.save(any(Attendance.class))).thenAnswer(inv -> inv.getArgument(0));
+        // 확인(isHeldByCurrentThread)은 참인데 해제 시점에는 내 락이 아닌 경우
+        doThrow(new IllegalMonitorStateException("not locked by current thread")).when(lock).unlock();
+
+        AttendanceDto response = service.clockin(USER_ID, ClockInRequestDto.builder().inLocation("1도크").build());
+
+        assertNotNull(response);
+        verify(attendanceRepository).save(any(Attendance.class));
+    }
+
+    @Test
+    @DisplayName("락 보유 확인이 Redis 오류를 던져도 출근은 성공으로 돌려준다 (#264)")
+    void clockin_holdCheckFails_stillReturnsSavedRecord() {
+        AttendanceService service = serviceWithClock(fixedClockAt(5, 0));
+        stubLockAcquired();
+        when(memberRepository.findByUserId(USER_ID)).thenReturn(Optional.of(member()));
+        when(attendanceRepository.findByMemberAndWorkDate(any(), any())).thenReturn(Optional.empty());
+        when(attendanceRepository.save(any(Attendance.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(lock.isHeldByCurrentThread()).thenThrow(new RedisException("connection closed"));
+
+        AttendanceDto response = service.clockin(USER_ID, ClockInRequestDto.builder().inLocation("1도크").build());
+
+        assertNotNull(response);
     }
 }
