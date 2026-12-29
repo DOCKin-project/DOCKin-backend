@@ -60,6 +60,20 @@ env_set() {
   if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi
 }
 
+# compose.yaml은 바뀌었는데 컨테이너는 옛 설정으로 도는 서비스를 알린다. 적용은 사람이 한다(#270).
+# compose가 컨테이너에 붙인 설정 해시와 지금 파일의 해시를 견준다. 알리기만 하므로 실패해도 배포는 성공이다.
+report_pending() {
+  local svc want cid have
+  for svc in $(compose config --services 2>/dev/null); do
+    [ "$svc" = dockin-app ] && continue
+    want=$(compose config --hash "$svc" 2>/dev/null | awk '{print $2}')
+    cid=$(compose ps -a -q "$svc" 2>/dev/null)
+    [ -n "$want" ] && [ -n "$cid" ] || continue
+    have=$($DOCKER inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$cid" 2>/dev/null) || continue
+    [ "$want" = "$have" ] || log "경고: $svc 설정이 바뀌었지만 적용하지 않았다. 적용: docker compose $COMPOSE_FILES up -d --no-deps $svc"
+  done
+}
+
 health() { $DOCKER inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$APP_CONTAINER" 2>/dev/null || echo missing; }
 
 wait_healthy() {
@@ -115,8 +129,10 @@ fi
 if run_tag "$TARGET"; then
   if [ "$CURRENT" != "$TARGET" ]; then env_set PREVIOUS_IMAGE_TAG "${CURRENT:-latest}"; fi
   env_set IMAGE_TAG "$TARGET"
-  # nginx 등 나머지가 내려가 있으면(첫 배포, 재부팅 뒤) 올린다. 이미 떠 있고 설정이 같으면 아무것도 안 한다.
-  IMAGE_TAG=$TARGET compose up -d
+  # nginx 등 나머지가 내려가 있으면(첫 배포, 재부팅 뒤) 올린다.
+  # --no-recreate가 없으면 compose.yaml이 바뀐 DB·Redis가 배포 중에 재생성된다(#270).
+  IMAGE_TAG=$TARGET compose up -d --no-recreate
+  IMAGE_TAG=$TARGET report_pending
   printf '%s ok   %s <- %s\n' "$(date '+%F %T')" "$TARGET" "${CURRENT:-none}" >> "$HISTORY"
   log "완료: $TARGET"
   exit 0
