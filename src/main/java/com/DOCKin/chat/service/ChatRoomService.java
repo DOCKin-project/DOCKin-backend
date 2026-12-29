@@ -156,7 +156,7 @@ public class ChatRoomService {
             dto.getAddParticipantIds().forEach(addId->{
                 boolean isAlreadyMember = chatMembersRepository.existsByChatRoomsAndMemberUserId(rooms,addId);
                 if(!isAlreadyMember){
-                    saveMember(rooms,addId);
+                    inviteMember(rooms,addId);
                 }
             });
             chatMembersRepository.flush();
@@ -235,6 +235,18 @@ public class ChatRoomService {
 
         if (rooms.getMembers() != null) {
             rooms.getMembers().add(chatMember);
+        }
+    }
+
+    /** 이미 있는 방에 초대한다. 같은 초대가 동시에 와도 행은 하나다(#230). 새 방은 {@link #saveMember}로 충분하다. */
+    private void inviteMember(ChatRooms rooms, String userId){
+        if(!memberRepository.existsById(userId)){
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        chatMembersRepository.insertIfAbsent(rooms.getRoomId(), userId, LocalDateTime.now());
+        if (rooms.getMembers() != null) {
+            chatMembersRepository.findByChatRoomsRoomIdAndMemberUserId(rooms.getRoomId(), userId)
+                    .ifPresent(rooms.getMembers()::add);
         }
     }
 
