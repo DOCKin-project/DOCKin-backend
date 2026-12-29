@@ -18,6 +18,7 @@ main 머지   → 위 단계 → <DOCKER_USERNAME>/dockin-app:<커밋 해시> �
 - 2026-12-29에 GitHub Actions(`ci.yml`·`cd.yml`)에서 Jenkins로 옮겼다. 정의는 저장소 루트의 `Jenkinsfile`.
 - 태그는 `git rev-parse --short HEAD`다. `build.gradle`의 buildInfo가 같은 명령을 쓰므로 `/actuator/info`의 `build.commit`과 이미지 태그가 같은 글자다.
 - 빠른 검사: Flyway 버전 중복, 셸 문법, compose·nginx 설정. 스모크: 빌드한 이미지를 빈 DB·Redis 옆에 prod 프로파일로 띄워 health 확인.
+- 시간을 재는 테스트 둘(`ChatLatencyMeasurementTest`, `MessageIdCommitOrderMeasurementTest`)은 파이프라인에서 돌지 않는다(#261). 손으로: `./gradlew test -PincludeMeasurement`.
 - main 빌드가 실패하면 이슈가 열리고 다시 통과하면 닫힌다.
 
 ## 2. 처음 한 번 — Jenkins와 호스트 준비

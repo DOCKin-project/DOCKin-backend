@@ -146,7 +146,13 @@ springBoot {
 }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	// @Tag("measurement")는 시간을 재는 테스트라 느린 머신에서 락·대기 상한에 걸린다(#261).
+	// 기본 실행에서는 빼고, 돌릴 때는 ./gradlew test -PincludeMeasurement
+	useJUnitPlatform {
+		if (!project.hasProperty('includeMeasurement')) {
+			excludeTags 'measurement'
+		}
+	}
 
 	// 이 저장소의 테스트 일부는 검증이 아니라 측정이 목적이고, 그 결과를 System.out으로 낸다
 	// (BruteForceSearchBenchmarkTest, HibernateBatchInsertVerificationTest, AnnRecallMeasurementTest).
