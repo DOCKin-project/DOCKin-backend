@@ -155,9 +155,10 @@ public class ChatJdbcRepository {
                 .list();
     }
 
+    // 미리보기 컬럼은 varchar(255)다. 자르지 않으면 긴 메시지의 저장 전체가 롤백된다(#321). LEFT는 글자 수로 센다.
     public long nextRoomSeq(Integer roomId, String content) {
         return jdbcClient.sql("UPDATE chat_rooms "
-                        + "SET last_message_seq = last_message_seq + 1, last_message_content = :content, last_message_at = NOW() "
+                        + "SET last_message_seq = last_message_seq + 1, last_message_content = LEFT(:content, 255), last_message_at = NOW() "
                         + "WHERE room_id = :roomId RETURNING last_message_seq")
                 .param("content", content)
                 .param("roomId", roomId)

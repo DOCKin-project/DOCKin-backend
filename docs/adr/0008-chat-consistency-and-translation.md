@@ -394,6 +394,8 @@ P2-12-6이 적은 기준이 여기서 코드가 된다:
 
 ## 10. 스키마 변경 (V6 — 적용, 2026-09-13)
 
+> **2026-12-29 (#321):** `chat_rooms.last_message_content`는 `varchar(255)`인데 본문 전체를 넣고 있어, 256자 이상 메시지는 저장이 통째로 롤백됐다. `nextRoomSeq`가 `LEFT(:content, 255)`로 자른다. `chat_messages.content`는 `text`라 본문은 그대로다. 마이그레이션은 없다. 메시지 길이 상한은 아직 정하지 않았다(#108).
+
 `V6__chat_room_seq_and_translations.sql`. `FlywayMigrationTest`(빈 DB 적용·멱등)와 `SchemaValidationTest`(엔티티 일치)를 통과했다.
 
 | 테이블 | 변경 |
