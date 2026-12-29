@@ -55,3 +55,7 @@ hs_err_pid*.log
 
 # Jenkins 비밀값
 jenkins/.env
+
+# 힙 덤프 -- 토큰·개인정보·비밀키가 그대로 들어 있다(#249)
+*.hprof
+heapdumps/

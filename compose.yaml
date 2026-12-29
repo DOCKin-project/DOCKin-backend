@@ -115,6 +115,9 @@ services:
       - cloud.aws.s3.bucket=${S3_BUCKET_NAME}
     volumes:
       - /etc/localtime:/etc/localtime:ro
+      # 힙 덤프(#249). 컨테이너를 새로 만들어도 남게 볼륨에 둔다. 꺼내는 법은 Dockerfile 주석 참고:
+      #   docker compose cp dockin-app:/dumps ./heapdumps
+      - dockin_heapdumps:/dumps
     # 기동 완료를 기계가 판정할 수 있게 됐다(P2-11-2).
     #
     # 이전에는 "떴는가"를 로그 문자열(Started DocKinSpringApplication)로만 알 수 있었고,
@@ -342,4 +345,5 @@ networks:
 volumes:
   dockin_db_data:
   dockin_redis_data:
+  dockin_heapdumps:
   embedding_cache:
