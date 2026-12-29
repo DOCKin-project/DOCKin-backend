@@ -131,7 +131,7 @@ public class MemberServiceTest {
         when(jwtUtil.isValidToken("old-refresh")).thenReturn(true);
         when(jwtUtil.getUserId("old-refresh")).thenReturn("u1");
         when(refreshTokenRepository.findById("u1"))
-                .thenReturn(Optional.of(RefreshToken.builder().userId("u1").token("old-refresh").build()));
+                .thenReturn(Optional.of(RefreshToken.builder().userId("u1").token(JwtBlacklist.fingerprint("old-refresh")).build()));
         when(memberRepository.findByUserId("u1")).thenReturn(Optional.of(member));
         when(jwtUtil.createAccessToken(any())).thenReturn("new-access");
         when(jwtUtil.createRefreshToken(any())).thenReturn("new-refresh");
@@ -142,16 +142,16 @@ public class MemberServiceTest {
         assertEquals("new-refresh", out.getRefreshToken());
         ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokenRepository).save(saved.capture());
-        assertEquals("new-refresh", saved.getValue().getToken(), "옛 리프레시 토큰이 남아 있으면 회전이 아니다");
+        assertEquals(JwtBlacklist.fingerprint("new-refresh"), saved.getValue().getToken(), "옛 리프레시 토큰이 남아 있으면 회전이 아니다");
     }
 
     @Test
-    @DisplayName("갱신 - 서명은 맞는데 저장된 것과 다르면(액세스 토큰이거나 회전된 옛 토큰) 폐기하고 거부한다")
+    @DisplayName("갱신 - 서명은 맞는데 저장된 것과 다르면(회전된 옛 토큰) 폐기하고 거부한다")
     void refresh_재사용_감지() {
         when(jwtUtil.isValidToken("stale")).thenReturn(true);
         when(jwtUtil.getUserId("stale")).thenReturn("u1");
         when(refreshTokenRepository.findById("u1"))
-                .thenReturn(Optional.of(RefreshToken.builder().userId("u1").token("current").build()));
+                .thenReturn(Optional.of(RefreshToken.builder().userId("u1").token(JwtBlacklist.fingerprint("current")).build()));
 
         BusinessException e = assertThrows(BusinessException.class, () -> memberService.refresh("stale"));
 
@@ -194,7 +194,7 @@ public class MemberServiceTest {
 
         // then
         // 1. 리프레시 토큰이 삭제되었는지 검증
-        verify(refreshTokenRepository, times(1)).deleteByToken(refreshToken);
+        verify(refreshTokenRepository, times(1)).deleteByToken(JwtBlacklist.fingerprint(refreshToken));
 
         // 2. 블랙리스트에 순수 토큰(Bearer 제외)과 만료시간이 저장되었는지 검증
         verify(jwtBlacklist, times(1)).add(pureToken, expiration);

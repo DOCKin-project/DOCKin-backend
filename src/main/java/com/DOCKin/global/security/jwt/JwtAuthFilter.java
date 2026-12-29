@@ -49,7 +49,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String token = authHeader.substring(7);
 
             try {
-                if (jwtUtil.isValidToken(token) && !jwtBlacklist.isBlacklisted(token)) {
+                if (jwtUtil.isValidToken(token) && jwtUtil.isAccessToken(token)
+                        && !jwtBlacklist.isBlacklisted(token)) {
                     String userId = jwtUtil.getUserId(token);
 
                     if (userId != null) {

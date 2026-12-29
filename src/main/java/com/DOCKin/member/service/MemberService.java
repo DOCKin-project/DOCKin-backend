@@ -70,7 +70,7 @@ public class MemberService{
 
         RefreshToken refreshTokenEntity= RefreshToken.builder()
                 .userId(member.getUserId())
-                .token(refreshToken)
+                .token(JwtBlacklist.fingerprint(refreshToken))
                 .build();
         refreshTokenRepository.save(refreshTokenEntity);
     return new LoginResponseDto(accessToken,refreshToken,name,role);
@@ -83,9 +83,10 @@ public class MemberService{
      * 아무도 쓰지 않아, 액세스 토큰이 만료되면 재로그인뿐이었다.
      *
      * <h3>서명만으로는 부족하다 — DB에 있는 것과 같아야 한다</h3>
-     * 액세스 토큰과 리프레시 토큰은 클레임 모양이 같다({@code JwtUtil.createToken}). 서명만 보면
-     * <b>액세스 토큰을 리프레시 토큰 자리에 넣어도 통과한다.</b> 그래서 {@code refresh_token} 테이블에
-     * 저장된 것과 원문이 같은지까지 본다. 액세스 토큰은 거기 없다.
+     * 서명이 맞아도 {@code refresh_token} 테이블의 것과 같아야 한다. 테이블에는 원문이 아니라
+     * SHA-256만 둔다(#229) — DB나 백업이 새도 그 값으로는 갱신할 수 없다.
+     * 액세스 토큰은 종류를 보고 먼저 거른다. 잘못 낸 것이지 재사용이 아니라서 폐기하지 않는다.
+     * 종류가 없는 예전 리프레시 토큰은 해시가 맞으면 받는다 — 배포 때 다시 로그인하지 않게 하려는 것이다.
      *
      * <h3>재사용은 탈취로 본다</h3>
      * 서명은 유효한데 저장된 것과 다르면, 이미 회전돼 버린 옛 토큰이다. 정상 클라이언트는 옛 것을
@@ -98,14 +99,14 @@ public class MemberService{
      */
     @Transactional(noRollbackFor = BusinessException.class)
     public LoginResponseDto refresh(String refreshToken) {
-        if (!jwtUtil.isValidToken(refreshToken)) {
+        if (!jwtUtil.isValidToken(refreshToken) || jwtUtil.isAccessToken(refreshToken)) {
             throw new BusinessException(ErrorCode.INVALID_TOKEN);
         }
         String userId = jwtUtil.getUserId(refreshToken);
 
         RefreshToken stored = refreshTokenRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
-        if (!stored.getToken().equals(refreshToken)) {
+        if (!stored.getToken().equals(JwtBlacklist.fingerprint(refreshToken))) {
             log.warn("리프레시 토큰 재사용 감지 - 사용자의 토큰을 폐기합니다. userId={}", userId);
             refreshTokenRepository.deleteByUserId(userId);
             throw new BusinessException(ErrorCode.INVALID_TOKEN);
@@ -124,7 +125,7 @@ public class MemberService{
         // PK가 user_id라 save가 덮어쓴다 - 사용자당 리프레시 토큰은 하나다.
         refreshTokenRepository.save(RefreshToken.builder()
                 .userId(userId)
-                .token(newRefreshToken)
+                .token(JwtBlacklist.fingerprint(newRefreshToken))
                 .build());
         return new LoginResponseDto(newAccessToken, newRefreshToken, member.getName(), member.getRole());
     }
@@ -132,7 +133,10 @@ public class MemberService{
     //로그아웃 로직
     @Transactional
     public void logout(LogOutRequestDto dto){
-        refreshTokenRepository.deleteByToken(dto.getRefreshToken());
+        // 리프레시 토큰 없이 온 로그아웃도 액세스 토큰은 막아야 한다.
+        if (dto.getRefreshToken() != null) {
+            refreshTokenRepository.deleteByToken(JwtBlacklist.fingerprint(dto.getRefreshToken()));
+        }
         String token = dto.getAccessToken();
         if(token.startsWith("Bearer ")){
             token = token.substring(7);

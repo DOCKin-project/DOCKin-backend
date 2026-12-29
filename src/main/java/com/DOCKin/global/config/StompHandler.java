@@ -69,7 +69,8 @@ public class StompHandler implements ChannelInterceptor {
                 // JWT 토큰 유효성 검증. HTTP(JwtAuthFilter)와 같은 세 겹 — 서명·만료, 블랙리스트, 탈퇴.
                 // 전에는 서명·만료만 봐서 로그아웃한 토큰과 탈퇴 회원의 토큰도 만료까지 소켓을 열 수 있었다.
                 // 블랙리스트 조회가 실패(Redis 장애)하면 예외가 아래 catch로 가 거부된다 — HTTP와 같이 닫는 쪽.
-                if (!jwtUtil.isValidToken(token) || jwtBlacklist.isBlacklisted(token)) {
+                if (!jwtUtil.isValidToken(token) || !jwtUtil.isAccessToken(token)
+                        || jwtBlacklist.isBlacklisted(token)) {
                     throw new BusinessException(ErrorCode.INVALID_TOKEN);
                 }
 
