@@ -2,8 +2,17 @@
 # 비밀값은 jenkins/.env (jenkins/.env.example 참고).
 name: dockin-jenkins
 
+# 컨테이너 로그 크기 상한(#234). json-file 기본값은 상한이 없어 디스크를 채울 수 있다.
+# 컨테이너당 최대 10MB x 5 = 50MB. 운영 증가량을 재 보고 정한 값은 아니다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   jenkins:
+    logging: *default-logging
     build: .
     restart: unless-stopped
     # 도커 소켓을 쓸 수 있는 Jenkins는 호스트 관리자 권한과 같다. 그래서 이 머신에서만 연다.
