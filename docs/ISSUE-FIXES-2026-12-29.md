@@ -10,7 +10,7 @@
 | #249 | 힙 OOM이 나도 원인을 볼 자료가 안 남는다 | #307 |
 | #230 | `chat_members`에 `UNIQUE(room_id, user_id)`가 없다 | #315 |
 
-테스트는 관련 클래스만 골라 로컬(Windows, Docker Desktop)에서 돌렸다. 전체 테스트는 돌리지 않았다.
+PR마다 관련 테스트를 로컬(Windows, Docker Desktop)에서 돌렸다. 다섯 브랜치를 main(87f07c7)에 합친 상태의 전체 테스트(`./gradlew test`)는 482개 중 실패 0, skip 13이었다. skip은 환경변수가 있어야 도는 측정·평가 테스트와 로컬 DB가 필요한 `LocalMigrationDriftTest`(2개)다.
 
 ## #245 카운터 만료
 
