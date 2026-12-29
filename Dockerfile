@@ -13,4 +13,10 @@ COPY build/libs/DOCKin-spring-0.0.1-SNAPSHOT.jar app.jar
 #
 # exec를 붙인 이유 -- 없으면 셸이 PID 1로 남아 java가 SIGTERM을 못 받는다.
 # 그러면 docker stop이 우아한 종료가 아니라 10초 뒤 강제 종료가 된다.
-ENTRYPOINT ["sh", "-c", "exec java -Xmx400M -Xms256M $JAVA_OPTS -jar /app.jar"]
+#
+# 힙 OOM이 나면 덤프를 /dumps에 남기고 곧바로 죽는다(#249, #163). 죽지 않으면 요청을 못 받는 채로
+# 살아 있어 restart: on-failure가 걸리지 않는다. 파일 이름은 java_pid<pid>.hprof인데 여기서 pid는 늘 1이고
+# JVM은 있는 파일을 덮어쓰지 않는다 -- 덤프는 처음 것 하나(최대 힙 크기)만 남고 쌓이지 않는다.
+# 다음 것을 받으려면 꺼내 간 뒤 지운다. 덤프에는 토큰·개인정보·비밀키가 그대로 들어 있다.
+RUN mkdir -m 700 /dumps
+ENTRYPOINT ["sh", "-c", "exec java -Xmx400M -Xms256M -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps -XX:+ExitOnOutOfMemoryError $JAVA_OPTS -jar /app.jar"]
