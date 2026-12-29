@@ -2,6 +2,7 @@ package com.DOCKin.chat.repository;
 
 import com.DOCKin.global.testsupport.ContainerTestSupport;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -63,6 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * 운영 마이그레이션을 적용하고 SQL을 직접 친다.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Tag("measurement")
 class MessageIdCommitOrderMeasurementTest extends ContainerTestSupport {
 
     private static final String ADMIN_DB = "postgres";

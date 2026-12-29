@@ -4,6 +4,7 @@ import com.DOCKin.global.security.jwt.JwtUtil;
 import com.DOCKin.global.testsupport.ContainerTestSupport;
 import com.DOCKin.member.dto.CustomUserInfoDto;
 import com.DOCKin.member.model.UserRole;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -67,6 +68,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Tag("measurement")
 class ChatLatencyMeasurementTest extends ContainerTestSupport {
 
     private static final int RECEIVERS = 9;
