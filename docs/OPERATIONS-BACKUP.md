@@ -46,6 +46,8 @@ docker compose start dockin-app
 
 **왜 제자리에 덮어쓰지 않나.** `DROP → 풀기`는 그 사이에 DB가 없고, 풀다가 실패하면 원본도 복구본도 없다. 옆에 풀면 실패해도 원본은 그대로다. `pg_restore --exit-on-error`라 반쯤 들어온 DB도 만들지 않는다.
 
+**"앱이 떠 있으면 거부"는 2026-12-29까지 동작하지 않았다(#269).** 스크립트가 서비스 이름 `dockin-app`을 `docker inspect`했고 컨테이너는 `dockin-app-1`이었다. 일회용 DB와 앱 대역 컨테이너로 재현·확인했고, `scripts/ci/fast-checks.sh`가 `scripts/`의 컨테이너 이름을 `compose.yaml`과 대조한다. 운영 호스트에서는 안 돌렸다.
+
 ## 4. 리허설 — 2026-09-14, 로컬
 
 `pgvector/pgvector:pg17` 컨테이너에 V1~V6 마이그레이션과 `R__seed_sample.sql`을 넣고, `document_chunks`에 행마다 다른 384차원 랜덤 벡터 30,000건을 더했다. DB 크기 130 MB.
