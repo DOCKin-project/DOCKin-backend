@@ -75,7 +75,7 @@ services:
     environment:
       - DB_HOST=DOCKin-DB
       - DB_NAME=dockindb
-      - DB_USERNAME=root
+      - DB_USERNAME=${DB_USERNAME}
       - DB_PASSWORD=${DB_PASSWORD}
       - REDIS_HOST=dockin-redis
       - REDIS_PORT=6379
